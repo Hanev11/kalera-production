@@ -153,7 +153,13 @@ export async function getAllRegistrations(): Promise<EventRegistration[]> {
       );
       return Array.isArray(rows) ? rows.map(fromSupabaseRow) : [];
     } catch (error) {
-      console.error("Gagal membaca event_registrations dari Supabase:", error);
+      const digest =
+        error && typeof error === "object" && "digest" in error
+          ? String((error as { digest?: unknown }).digest)
+          : "";
+      if (digest !== "DYNAMIC_SERVER_USAGE") {
+        console.error("Gagal membaca event_registrations dari Supabase:", error);
+      }
       return [];
     }
   }

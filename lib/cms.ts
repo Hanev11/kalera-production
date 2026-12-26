@@ -399,7 +399,13 @@ export async function getCmsData(): Promise<CmsData> {
         return mergeCmsData(rows[0].data, defaults);
       }
     } catch (error) {
-      console.error("Gagal membaca cms_store dari Supabase:", error);
+      const digest =
+        error && typeof error === "object" && "digest" in error
+          ? String((error as { digest?: unknown }).digest)
+          : "";
+      if (digest !== "DYNAMIC_SERVER_USAGE") {
+        console.error("Gagal membaca cms_store dari Supabase:", error);
+      }
     }
   }
 
