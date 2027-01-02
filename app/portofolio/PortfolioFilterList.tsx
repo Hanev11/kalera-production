@@ -45,9 +45,10 @@ export function PortfolioFilterList({
           Belum ada arsip event terlaksana saat ini.
         </h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-          {companyName} memulai perjalanan dari nol secara terbuka tanpa
-          portofolio buatan. Anda dapat melihat cakupan paket layanan kami di
-          halaman Katalog atau memantau jadwal agenda di halaman Event.
+          {companyName} Dokumentasi dari setiap acara yang kami selenggarakan akan ditampilkan 
+          secara bertahap di halaman ini. Sambil menantikan arsip proyek terbaru kami, 
+          silakan jelajahi cakupan layanan di halaman Katalog 
+          atau pantau jadwal kegiatan terdekat di halaman Event.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           <Button href="/katalog" variant="accent" size="md">
