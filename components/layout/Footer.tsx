@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Settings } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@/data/site";
 import type { CmsSiteSettings } from "@/lib/cms-types";
 import { normalizeExternalUrl } from "@/lib/utils";
@@ -133,16 +133,7 @@ export function Footer({ site }: FooterProps) {
           <p>
             &copy; {tahun} {site.namaPerusahaan}. Seluruh hak cipta dilindungi.
           </p>
-          <div className="flex flex-wrap items-center gap-5">
-            <span>Event Organizer — Corporate Gathering, Seminar &amp; Festival.</span>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors hover:text-ink"
-            >
-              <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Kelola Konten</span>
-            </Link>
-          </div>
+          <span>Event Organizer — Corporate Gathering, Seminar &amp; Festival.</span>
         </div>
       </div>
     </footer>

@@ -21,7 +21,6 @@ import {
   MapPin,
   Presentation,
   QrCode,
-  Settings,
   Sliders,
   Sparkles,
   Store,
@@ -1281,13 +1280,9 @@ export function FullPageLanding({
                   &copy; {tahun} {site.namaPerusahaan}. Seluruh hak cipta
                   dilindungi.
                 </p>
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors hover:text-ink"
-                >
-                  <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>Kelola Konten</span>
-                </Link>
+                <span>
+                  Event Organizer &amp; Production House — Jawa Timur.
+                </span>
               </div>
             </div>
           </footer>
