@@ -1,19 +1,31 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Eye, EyeOff, RotateCcw } from "lucide-react";
-import type { HomeSectionConfig } from "@/lib/cms-types";
+import {
+  ArrowDown,
+  ArrowUp,
+  Eye,
+  EyeOff,
+  Layers,
+  MonitorPlay,
+  RotateCcw,
+} from "lucide-react";
+import type { HomeMode, HomeSectionConfig } from "@/lib/cms-types";
 import { cn } from "@/lib/utils";
 
 interface LayoutTabProps {
+  homeMode: HomeMode;
+  onHomeModeChange: (nextMode: HomeMode) => void;
   layout: HomeSectionConfig[];
   onChange: (nextLayout: HomeSectionConfig[]) => void;
   onResetDefault: () => void;
 }
 
 /**
- * Pengaturan tampilan & urutan section di Landing Page (Beranda).
+ * Pengaturan Mode Tampilan & Urutan Section di Landing Page (Beranda).
  */
 export function LayoutTab({
+  homeMode,
+  onHomeModeChange,
   layout,
   onChange,
   onResetDefault,
@@ -39,19 +51,118 @@ export function LayoutTab({
 
   return (
     <div className="space-y-6">
+      {/* Pemilih Mode Landing Page */}
+      <section className="rounded-2xl border border-gold/40 bg-white p-6">
+        <h2 className="font-heading text-xl font-bold text-ink">
+          Mode Tampilan Landing Page (Beranda)
+        </h2>
+        <p className="mt-1 text-xs text-muted sm:text-sm">
+          Pilih gaya tampilan halaman depan website Kalera Production, lalu klik{" "}
+          <strong className="text-ink">Simpan Perubahan</strong> di pojok kanan
+          atas.
+        </p>
+
+        <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onHomeModeChange("fullpage")}
+            className={cn(
+              "flex cursor-pointer items-start gap-3.5 rounded-2xl border p-5 text-left transition-all",
+              homeMode === "fullpage"
+                ? "border-accent bg-accent/[0.04] ring-2 ring-gold/45"
+                : "border-ink/15 bg-surface/50 hover:border-gold"
+            )}
+          >
+            <span
+              className={cn(
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                homeMode === "fullpage"
+                  ? "bg-accent text-surface"
+                  : "border border-ink/15 bg-white text-muted"
+              )}
+            >
+              <MonitorPlay className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-heading text-sm font-bold text-ink">
+                  Full-Page 5 Slide (Sinematik 100dvh)
+                </p>
+                {homeMode === "fullpage" ? (
+                  <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-ink">
+                    Aktif
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Efek scroll-snapping satu layar penuh: Hero Video Dark Emerald →
+                Tentang Kami → Layanan → Portofolio → Kontak &amp; Footer.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onHomeModeChange("classic")}
+            className={cn(
+              "flex cursor-pointer items-start gap-3.5 rounded-2xl border p-5 text-left transition-all",
+              homeMode === "classic"
+                ? "border-accent bg-accent/[0.04] ring-2 ring-gold/45"
+                : "border-ink/15 bg-surface/50 hover:border-gold"
+            )}
+          >
+            <span
+              className={cn(
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
+                homeMode === "classic"
+                  ? "bg-accent text-surface"
+                  : "border border-ink/15 bg-white text-muted"
+              )}
+            >
+              <Layers className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-heading text-sm font-bold text-ink">
+                  Scroll Klasik (Urutan Section Bebas)
+                </p>
+                {homeMode === "classic" ? (
+                  <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold text-ink">
+                    Aktif
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Scroll bebas dengan kontrol penuh menampilkan, menyembunyikan,
+                dan mengurutkan seluruh {layout.length} section di bawah ini.
+              </p>
+            </div>
+          </button>
+        </div>
+      </section>
+
+      {/* Pengaturan 11 Section (aktif penuh pada Mode Scroll Klasik) */}
       <section className="rounded-2xl border border-ink/10 bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-heading text-xl font-bold text-ink">
-              Pengaturan Layout Landing Page
-            </h2>
+            <h3 className="font-heading text-lg font-bold text-ink">
+              Urutan &amp; Visibilitas Section ({activeCount} dari{" "}
+              {layout.length} aktif)
+            </h3>
             <p className="mt-1 text-xs text-muted sm:text-sm">
-              Atur section mana saja yang tampil di Beranda (
-              <strong className="text-ink">
-                {activeCount} dari {layout.length} aktif
-              </strong>
-              ) dan geser panah atas/bawah untuk mengubah urutannya. Jangan lupa
-              klik <strong>Simpan Perubahan</strong> di kanan atas.
+              {homeMode === "fullpage" ? (
+                <>
+                  Saat ini aktif mode{" "}
+                  <strong className="text-accent">Full-Page 5 Slide</strong>.
+                  Daftar di bawah berlaku jika Anda beralih ke mode{" "}
+                  <strong>Scroll Klasik</strong>.
+                </>
+              ) : (
+                <>
+                  Geser panah atas/bawah untuk mengubah urutan dan klik tombol
+                  Tampil/Disembunyikan untuk mengatur section di Beranda.
+                </>
+              )}
             </p>
           </div>
 
@@ -64,10 +175,13 @@ export function LayoutTab({
             <span>Reset Urutan Default</span>
           </button>
         </div>
-      </section>
 
-      <section className="rounded-2xl border border-ink/10 bg-white p-4 sm:p-6">
-        <div className="space-y-2.5">
+        <div
+          className={cn(
+            "mt-5 space-y-2.5",
+            homeMode === "fullpage" && "opacity-65"
+          )}
+        >
           {layout.map((section, idx) => (
             <div
               key={section.id}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { Clock, Mail, MapPin, MessageCircle } from "lucide-react";
+import { ArrowUpRight, Clock, Link2, Mail, MapPin, MessageCircle } from "lucide-react";
 import { getCmsData } from "@/lib/cms";
-import { buildWhatsAppUrl } from "@/lib/utils";
+import { buildWhatsAppUrl, normalizeExternalUrl } from "@/lib/utils";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { ContactForm } from "./ContactForm";
@@ -27,6 +27,12 @@ export default async function ContactPage() {
     site.kontak.whatsappNumber,
     site.kontak.whatsappDefaultMessage
   );
+  const activeSocialLinks = site.sosialMedia
+    .map((item) => ({
+      label: item.label.trim(),
+      href: normalizeExternalUrl(item.href),
+    }))
+    .filter((item) => item.label && item.href);
 
   return (
     <section className="bg-surface pt-16 pb-24 lg:pt-24 lg:pb-32">
@@ -111,6 +117,29 @@ export default async function ContactPage() {
                   </p>
                 </div>
               </div>
+
+              {activeSocialLinks.length > 0 ? (
+                <div className="rounded-2xl border border-ink/10 bg-white p-5">
+                  <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-muted uppercase">
+                    <Link2 className="h-4 w-4 text-accent" strokeWidth={1.8} />
+                    <span>Tautan &amp; Sosial Media Resmi</span>
+                  </div>
+                  <div className="mt-3.5 flex flex-wrap gap-2">
+                    {activeSocialLinks.map((item, idx) => (
+                      <a
+                        key={`${item.label}-${idx}`}
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-gold hover:bg-gold-soft/60 hover:text-accent"
+                      >
+                        <span>{item.label}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           </Reveal>
 

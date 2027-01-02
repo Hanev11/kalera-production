@@ -122,3 +122,57 @@ export async function uploadToSupabaseStorage(
 
   return `${url}/storage/v1/object/public/${bucket}/${cleanPath}`;
 }
+
+/**
+ * Membuat Signed Upload URL untuk upload file besar (mis. video Hero > 4.5 MB)
+ * langsung dari browser admin ke Supabase Storage tanpa melewati limit payload serverless Vercel.
+ */
+export async function createSupabaseSignedUploadUrl(
+  objectPath: string
+): Promise<{ signedUrl: string; publicUrl: string; token: string }> {
+  const { url, serviceKey, bucket } = getSupabaseConfig();
+  if (!url || !serviceKey) {
+    throw new Error("Supabase Storage belum dikonfigurasi.");
+  }
+
+  const cleanPath = objectPath.replace(/^\/+/, "");
+  const signEndpoint = `${url}/storage/v1/object/upload/sign/${bucket}/${cleanPath}`;
+
+  const response = await fetch(signEndpoint, {
+    method: "POST",
+    cache: "no-store",
+    headers: {
+      ...buildAuthHeaders(serviceKey),
+      "Content-Type": "application/json",
+      "x-upsert": "true",
+    },
+    body: JSON.stringify({}),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(
+      `Gagal membuat Signed Upload URL (${response.status}): ${detail || response.statusText}`
+    );
+  }
+
+  const data = (await response.json()) as {
+    url?: string;
+    token?: string;
+  };
+
+  if (!data.url) {
+    throw new Error("Supabase tidak mengembalikan Signed Upload URL.");
+  }
+
+  // Supabase mengembalikan path relatif seperti "/object/upload/sign/..."
+  const signedUrl = data.url.startsWith("http")
+    ? data.url
+    : `${url}/storage/v1${data.url.startsWith("/") ? data.url : `/${data.url}`}`;
+
+  return {
+    signedUrl,
+    token: data.token || "",
+    publicUrl: `${url}/storage/v1/object/public/${bucket}/${cleanPath}`,
+  };
+}

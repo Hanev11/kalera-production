@@ -40,3 +40,19 @@ export function slugify(input: string, fallback = "event"): string {
     .replace(/^-+|-+$/g, "");
   return cleaned || fallback;
 }
+
+/**
+ * Menormalkan tautan eksternal agar selalu bisa dibuka langsung.
+ * Contoh: "instagram.com/kalera" -> "https://instagram.com/kalera".
+ * Mengembalikan string kosong jika URL kosong atau hanya "#".
+ */
+export function normalizeExternalUrl(raw: string | undefined | null): string {
+  const value = (raw || "").trim();
+  if (!value || value === "#") return "";
+  if (
+    /^(https?:\/\/|mailto:|tel:|\/)/i.test(value)
+  ) {
+    return value;
+  }
+  return `https://${value.replace(/^\/+/, "")}`;
+}

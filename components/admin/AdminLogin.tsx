@@ -4,10 +4,12 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 
+import type { AdminRole } from "@/lib/admin-auth";
+
 interface AdminLoginProps {
   companyName: string;
   usingDefaultPassword: boolean;
-  onSuccess: () => void;
+  onSuccess: (role: AdminRole) => void;
 }
 
 export function AdminLogin({
@@ -34,6 +36,7 @@ export function AdminLogin({
 
       const result = (await response.json()) as {
         authenticated?: boolean;
+        role?: AdminRole;
         error?: string;
       };
 
@@ -41,7 +44,7 @@ export function AdminLogin({
         throw new Error(result.error || "Kata sandi tidak valid.");
       }
 
-      onSuccess();
+      onSuccess(result.role || "owner");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal masuk.");
     } finally {
@@ -68,9 +71,9 @@ export function AdminLogin({
           Panel Kelola Konten
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          Masuk untuk mengganti logo, nama perusahaan, deskripsi, serta
-          menambahkan atau mengganti foto portofolio{" "}
-          <span className="font-semibold text-ink">{companyName}</span>.
+          Masuk dengan sandi <strong>Admin Utama</strong> untuk kelola konten &amp;
+          transaksi, atau sandi <strong>Kru Scanner</strong> khusus absensi Hari
+          H <span className="font-semibold text-ink">{companyName}</span>.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">

@@ -1,15 +1,19 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { defaultCatalog } from "@/data/catalog";
+import { defaultCatalog, defaultCatalogCategories } from "@/data/catalog";
 import { events as defaultEvents } from "@/data/events";
 import { services as defaultServices } from "@/data/services";
 import { siteConfig as defaultSite } from "@/data/site";
 import { testimonials as defaultTestimonials } from "@/data/testimonials";
 import type {
+  CmsCatalogItem,
   CmsData,
   CmsEventItem,
+  CmsPromoCode,
   CmsUpcomingEvent,
+  HomeMode,
   HomeSectionConfig,
+  SeatSelectionMode,
 } from "./cms-types";
 import { isSupabaseConfigured, supabaseRest } from "./supabase";
 import { slugify } from "./utils";
@@ -121,18 +125,18 @@ export const defaultUpcomingEvents: CmsUpcomingEvent[] = [
     slug: "kalera-wellness-yoga-release",
     judul: "Kalera Wellness Session — Yoga & Emotional Release",
     kategori: "Wellness & Mindfulness",
-    status: "Pendaftaran Dibuka",
-    tanggal: "Segera Diumumkan (Edit di /admin)",
+    status: "Segera Hadir",
+    tanggal: "Segera Diumumkan (Jadwal Terbaru Menyusul)",
     waktu: "07.00 – 10.30 WIB",
     lokasi: "Madiun / Surabaya, Jawa Timur (Edit di /admin)",
     deskripsi:
       "Sesi pagi yang tenang untuk melepaskan penat melalui mindful yoga flow, breathwork, dan sesi emotional release bersama instruktur berpengalaman dalam suasana hangat dan intim.",
-    ctaLabel: "Daftar & Pilih Paket",
+    ctaLabel: "Daftar Waiting List via WA",
     ctaUrl: "",
     tone: "accent",
     posterLabel: "Poster — Kalera Wellness Yoga & Release",
     posterImageUrl: "",
-    registrasiAktif: true,
+    registrasiAktif: false,
     instruksiPembayaran:
       "Transfer ke rekening resmi Kalera Production (ubah nomor rekening / QRIS ini di /admin → Event Mendatang), lalu kirim bukti transfer via tombol WhatsApp di bawah.",
     paketTiket: [
@@ -182,8 +186,11 @@ export const defaultUpcomingEvents: CmsUpcomingEvent[] = [
       },
     ],
     denahAktif: true,
+    denahMode: "pilih_sendiri",
     denahLabelDepan: "Area Instruktur & Panggung",
     denahLabelUnit: "Matras",
+    denahTerkunci: [],
+    promoCodes: [],
     denahBaris: [
       {
         id: "row-a",
@@ -235,6 +242,39 @@ function normalizeUpcomingEvents(
     }
     usedSlugs.add(uniqueSlug);
 
+    const resolvedMode: SeatSelectionMode =
+      item.denahMode === "tanpa_denah" ||
+      item.denahMode === "pilih_sendiri" ||
+      item.denahMode === "otomatis_sistem"
+        ? item.denahMode
+        : item.denahAktif
+          ? "pilih_sendiri"
+          : "tanpa_denah";
+
+    const cleanBlocked = Array.isArray(item.denahTerkunci)
+      ? Array.from(
+          new Set(
+            item.denahTerkunci
+              .map((code) => String(code || "").trim().toUpperCase())
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+    const cleanPromos: CmsPromoCode[] = Array.isArray(item.promoCodes)
+      ? item.promoCodes
+          .filter((p) => p && typeof p.kode === "string")
+          .map((p, pIdx) => ({
+            id: p.id || `promo-${idx}-${pIdx}`,
+            kode: p.kode.trim().toUpperCase().replace(/\s+/g, ""),
+            tipe: p.tipe === "nominal" ? "nominal" : "persen",
+            nilai: Math.max(0, Number(p.nilai) || 0),
+            kuota: Math.max(0, Number(p.kuota) || 0),
+            aktif: p.aktif !== false,
+            keterangan: p.keterangan || "",
+          }))
+      : [];
+
     return {
       id: item.id || `upcoming-${idx + 1}`,
       slug: uniqueSlug,
@@ -255,12 +295,42 @@ function normalizeUpcomingEvents(
         item.instruksiPembayaran ||
         "Silakan konfirmasi pembayaran melalui tombol WhatsApp setelah mendaftar.",
       paketTiket: Array.isArray(item.paketTiket) ? item.paketTiket : [],
-      denahAktif: Boolean(item.denahAktif),
+      denahAktif: resolvedMode !== "tanpa_denah",
+      denahMode: resolvedMode,
       denahLabelDepan: item.denahLabelDepan || "Area Instruktur / Panggung",
       denahLabelUnit: item.denahLabelUnit || "Matras",
       denahBaris: Array.isArray(item.denahBaris) ? item.denahBaris : [],
+      denahTerkunci: cleanBlocked,
+      promoCodes: cleanPromos,
     };
   });
+}
+
+function normalizeCatalogCategories(
+  savedCategories: string[] | undefined,
+  catalogItems: CmsCatalogItem[]
+): string[] {
+  const base =
+    Array.isArray(savedCategories) && savedCategories.length > 0
+      ? savedCategories
+      : [...defaultCatalogCategories];
+
+  const unique: string[] = [];
+  const seen = new Set<string>();
+
+  const pushCategory = (raw: string | undefined) => {
+    const clean = (raw || "").trim();
+    if (!clean || clean.toLowerCase() === "semua") return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    unique.push(clean);
+  };
+
+  for (const cat of base) pushCategory(cat);
+  for (const item of catalogItems) pushCategory(item.kategori);
+
+  return unique.length > 0 ? unique : [...defaultCatalogCategories];
 }
 
 /**
@@ -280,6 +350,7 @@ export function getDefaultCmsData(): CmsData {
       heroHeadingAccent: "yang Berkesan",
       heroSubtitle:
         "Kalera Production merancang dan mengeksekusi acara perusahaan, seminar, wellness, hingga festival dengan standar produksi rapi dan perhatian penuh pada detail.",
+      landingGallery: [],
       heroImages: [
         {
           id: "hero-1",
@@ -324,7 +395,9 @@ export function getDefaultCmsData(): CmsData {
       sosialMedia: defaultSite.sosialMedia.map((item) => ({ ...item })),
       statistik: defaultSite.statistik.map((item) => ({ ...item })),
     },
+    homeMode: "fullpage",
     homeLayout: defaultHomeLayout.map((item) => ({ ...item })),
+    catalogCategories: [...defaultCatalogCategories],
     catalog: defaultCatalog.map((item) => ({
       ...item,
       fasilitas: [...item.fasilitas],
@@ -347,6 +420,13 @@ function mergeCmsData(
 ): CmsData {
   if (!parsed) return defaults;
 
+  const resolvedCatalog = Array.isArray(parsed.catalog)
+    ? parsed.catalog
+    : defaults.catalog;
+
+  const resolvedMode: HomeMode =
+    parsed.homeMode === "classic" ? "classic" : "fullpage";
+
   return {
     updatedAt: parsed.updatedAt ?? defaults.updatedAt,
     site: {
@@ -360,16 +440,24 @@ function mergeCmsData(
         parsed.site?.heroImages && parsed.site.heroImages.length === 4
           ? parsed.site.heroImages
           : defaults.site.heroImages,
-      sosialMedia: parsed.site?.sosialMedia ?? defaults.site.sosialMedia,
+      landingGallery: Array.isArray(parsed.site?.landingGallery)
+        ? parsed.site.landingGallery
+        : [],
+      sosialMedia: Array.isArray(parsed.site?.sosialMedia)
+        ? parsed.site.sosialMedia
+        : defaults.site.sosialMedia,
       statistik:
         parsed.site?.statistik && parsed.site.statistik.length > 0
           ? parsed.site.statistik
           : defaults.site.statistik,
     },
+    homeMode: resolvedMode,
     homeLayout: normalizeHomeLayout(parsed.homeLayout),
-    catalog: Array.isArray(parsed.catalog)
-      ? parsed.catalog
-      : defaults.catalog,
+    catalogCategories: normalizeCatalogCategories(
+      parsed.catalogCategories,
+      resolvedCatalog
+    ),
+    catalog: resolvedCatalog,
     upcomingEvents: normalizeUpcomingEvents(parsed.upcomingEvents),
     events: Array.isArray(parsed.events) ? parsed.events : defaults.events,
     services:
@@ -422,9 +510,16 @@ export async function getCmsData(): Promise<CmsData> {
  * Menyimpan perubahan data CMS ke Supabase (`cms_store`) atau file lokal `data/cms-data.json`.
  */
 export async function saveCmsData(data: CmsData): Promise<CmsData> {
+  const safeCatalog = Array.isArray(data.catalog) ? data.catalog : [];
   const payload: CmsData = {
     ...data,
+    homeMode: data.homeMode === "classic" ? "classic" : "fullpage",
     homeLayout: normalizeHomeLayout(data.homeLayout),
+    catalogCategories: normalizeCatalogCategories(
+      data.catalogCategories,
+      safeCatalog
+    ),
+    catalog: safeCatalog,
     upcomingEvents: normalizeUpcomingEvents(data.upcomingEvents),
     updatedAt: new Date().toISOString(),
   };

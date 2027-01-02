@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   BookOpen,
@@ -13,10 +14,14 @@ import {
   ChevronDown,
   Database,
   Download,
+  ExternalLink,
+  Grid2x2,
+  History,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
   LayoutList,
+  Link2,
   Loader2,
   LogOut,
   Menu,
@@ -31,6 +36,7 @@ import {
 } from "lucide-react";
 import type { PlaceholderTone } from "@/components/ui/Placeholder";
 import type { EventCategory } from "@/data/events";
+import type { AdminRole } from "@/lib/admin-auth";
 import type {
   CmsData,
   CmsEventGalleryItem,
@@ -38,15 +44,18 @@ import type {
   EventRegistration,
   HomeSectionConfig,
 } from "@/lib/cms-types";
-import { cn } from "@/lib/utils";
+import { cn, normalizeExternalUrl } from "@/lib/utils";
 import { AdminLogin } from "./AdminLogin";
 import { CatalogTab } from "./CatalogTab";
 import { ImageUploadField } from "./ImageUploadField";
 import { LayoutTab } from "./LayoutTab";
+import { PaymentHistoryTab } from "./PaymentHistoryTab";
 import { PaymentVerificationTab } from "./PaymentVerificationTab";
 import { RegistrationsTab } from "./RegistrationsTab";
 import { ScannerDeskTab } from "./ScannerDeskTab";
+import { SeatMonitorTab } from "./SeatMonitorTab";
 import { UpcomingEventsTab } from "./UpcomingEventsTab";
+import { VideoUploadField } from "./VideoUploadField";
 
 type AdminPageId =
   | "dashboard"
@@ -59,6 +68,8 @@ type AdminPageId =
   | "portofolio"
   | "peserta"
   | "verifikasi"
+  | "riwayat_bayar"
+  | "monitor_denah"
   | "scanner"
   | "backup";
 
@@ -66,6 +77,7 @@ type GroupId = "tampilan" | "konten" | "event" | "peserta";
 
 interface AdminPortalProps {
   initialAuthenticated: boolean;
+  initialRole: AdminRole;
   usingDefaultPassword: boolean;
   supabaseEnabled: boolean;
   initialData: CmsData;
@@ -91,14 +103,19 @@ const labelClass =
 
 export function AdminPortal({
   initialAuthenticated,
+  initialRole,
   usingDefaultPassword,
   supabaseEnabled,
   initialData,
   defaultHomeLayout,
 }: AdminPortalProps) {
+  const router = useRouter();
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
+  const [role, setRole] = useState<AdminRole>(initialRole);
   const [data, setData] = useState<CmsData>(initialData);
-  const [activePage, setActivePage] = useState<AdminPageId>("dashboard");
+  const [activePage, setActivePage] = useState<AdminPageId>(
+    initialRole === "scanner" ? "scanner" : "dashboard"
+  );
   const [openGroups, setOpenGroups] = useState<Record<GroupId, boolean>>({
     tampilan: true,
     konten: true,
@@ -171,6 +188,7 @@ export function AdminPortal({
       }
       setData(result.data);
       setDirty(false);
+      router.refresh();
       showToast(
         "success",
         "Semua perubahan berhasil disimpan dan langsung aktif di website."
@@ -216,6 +234,9 @@ export function AdminPortal({
         homeLayout: Array.isArray(parsed.homeLayout)
           ? parsed.homeLayout
           : defaultHomeLayout,
+        catalogCategories: Array.isArray(parsed.catalogCategories)
+          ? parsed.catalogCategories
+          : data.catalogCategories,
         catalog: Array.isArray(parsed.catalog) ? parsed.catalog : data.catalog,
         upcomingEvents: Array.isArray(parsed.upcomingEvents)
           ? parsed.upcomingEvents
@@ -376,14 +397,19 @@ export function AdminPortal({
       <AdminLogin
         companyName={data.site.namaPerusahaan}
         usingDefaultPassword={usingDefaultPassword}
-        onSuccess={() => setAuthenticated(true)}
+        onSuccess={(loggedRole) => {
+          setRole(loggedRole);
+          setActivePage(loggedRole === "scanner" ? "scanner" : "dashboard");
+          setAuthenticated(true);
+        }}
       />
     );
   }
 
+  const isScannerOnly = role === "scanner";
   const currentEvent = data.events[selectedEventIndex] ?? data.events[0];
 
-  const menuGroups: Array<{
+  const allMenuGroups: Array<{
     id: GroupId;
     title: string;
     items: Array<{
@@ -434,10 +460,29 @@ export function AdminPortal({
           icon: Receipt,
           badge: regStats.pendingVerify > 0 ? regStats.pendingVerify : undefined,
         },
+        {
+          id: "riwayat_bayar",
+          label: "Riwayat Pembayaran",
+          icon: History,
+        },
+        { id: "monitor_denah", label: "Monitor Denah", icon: Grid2x2 },
         { id: "scanner", label: "Absensi Scanner QR", icon: ScanLine },
       ],
     },
   ];
+
+  const menuGroups = isScannerOnly
+    ? [
+        {
+          id: "peserta" as GroupId,
+          title: "Operasional Hari H",
+          items: [
+            { id: "scanner" as AdminPageId, label: "Absensi Scanner QR", icon: ScanLine },
+            { id: "monitor_denah" as AdminPageId, label: "Monitor Denah", icon: Grid2x2 },
+          ],
+        },
+      ]
+    : allMenuGroups;
 
   const selectPage = (id: AdminPageId) => {
     setActivePage(id);
@@ -471,7 +516,9 @@ export function AdminPortal({
             <p className="truncate font-heading text-sm font-bold text-ink">
               {data.site.namaPerusahaan}
             </p>
-            <p className="text-[11px] text-muted">Admin Workspace</p>
+            <p className="text-[11px] text-muted">
+              {isScannerOnly ? "Mode Kru Scanner Hari H" : "Admin Workspace"}
+            </p>
           </div>
         </div>
 
@@ -490,20 +537,22 @@ export function AdminPortal({
         aria-label="Sidebar panel admin"
         className="flex-1 space-y-4 overflow-y-auto px-3 py-4"
       >
-        {/* Item Dashboard Utama */}
-        <button
-          type="button"
-          onClick={() => selectPage("dashboard")}
-          className={cn(
-            "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 font-heading text-sm font-semibold transition-colors",
-            activePage === "dashboard"
-              ? "bg-accent text-surface"
-              : "text-ink hover:bg-surface"
-          )}
-        >
-          <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-          <span>Dashboard</span>
-        </button>
+        {/* Item Dashboard Utama (Hanya Owner) */}
+        {!isScannerOnly ? (
+          <button
+            type="button"
+            onClick={() => selectPage("dashboard")}
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 font-heading text-sm font-semibold transition-colors",
+              activePage === "dashboard"
+                ? "bg-accent text-surface"
+                : "text-ink hover:bg-surface"
+            )}
+          >
+            <LayoutDashboard className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+            <span>Dashboard</span>
+          </button>
+        ) : null}
 
         {/* Grup Menu & Sub-Menu */}
         {menuGroups.map((group) => {
@@ -574,22 +623,24 @@ export function AdminPortal({
           );
         })}
 
-        {/* Backup Data */}
-        <div className="border-t border-ink/10 pt-3">
-          <button
-            type="button"
-            onClick={() => selectPage("backup")}
-            className={cn(
-              "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors sm:text-[13px]",
-              activePage === "backup"
-                ? "bg-accent text-surface"
-                : "text-muted hover:bg-surface hover:text-ink"
-            )}
-          >
-            <Database className="h-4 w-4 shrink-0" strokeWidth={1.8} />
-            <span>Backup &amp; Restore</span>
-          </button>
-        </div>
+        {/* Backup Data (Hanya Owner) */}
+        {!isScannerOnly ? (
+          <div className="border-t border-ink/10 pt-3">
+            <button
+              type="button"
+              onClick={() => selectPage("backup")}
+              className={cn(
+                "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors sm:text-[13px]",
+                activePage === "backup"
+                  ? "bg-accent text-surface"
+                  : "text-muted hover:bg-surface hover:text-ink"
+              )}
+            >
+              <Database className="h-4 w-4 shrink-0" strokeWidth={1.8} />
+              <span>Backup &amp; Restore</span>
+            </button>
+          </div>
+        ) : null}
       </nav>
 
       {/* Footer Sidebar */}
@@ -658,28 +709,36 @@ export function AdminPortal({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Link
+              <a
                 href="/"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-white px-3.5 py-2 font-heading text-xs font-semibold text-ink transition-colors hover:border-gold"
               >
                 <span>Lihat Website</span>
                 <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
-              </Link>
+              </a>
 
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={saving}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gold/50 bg-accent px-4 py-2 font-heading text-xs font-semibold text-surface transition-colors hover:bg-accent-dark disabled:opacity-60 sm:px-5"
-              >
-                {saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" strokeWidth={2} />
-                )}
-                <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
-              </button>
+              {!isScannerOnly ? (
+                <button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-gold/50 bg-accent px-4 py-2 font-heading text-xs font-semibold text-surface transition-colors hover:bg-accent-dark disabled:opacity-60 sm:px-5"
+                >
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" strokeWidth={2} />
+                  )}
+                  <span>{saving ? "Menyimpan..." : "Simpan Perubahan"}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/50 bg-gold-soft/70 px-3.5 py-1.5 text-xs font-bold text-accent">
+                  <ScanLine className="h-3.5 w-3.5" />
+                  <span>Akses Kru Scanner</span>
+                </span>
+              )}
             </div>
           </div>
         </header>
@@ -1070,6 +1129,150 @@ export function AdminPortal({
                 </div>
               </section>
 
+              {/* Tautan & Sosial Media (Tambah / Edit / Hapus Link) */}
+              <section className="rounded-2xl border border-gold/40 bg-white p-6 sm:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="inline-flex items-center gap-2 font-heading text-xl font-bold text-ink">
+                      <Link2 className="h-5 w-5 text-accent" />
+                      <span>
+                        Tautan &amp; Sosial Media ({data.site.sosialMedia.length})
+                      </span>
+                    </h2>
+                    <p className="mt-1 text-xs text-muted sm:text-sm">
+                      Tambahkan atau hapus link yang terhubung (Instagram,
+                      TikTok, LinkedIn, Linktree, Google Maps, Proposal, dll.).
+                      Link akan tampil langsung di Footer &amp; halaman Kontak
+                      dan otomatis mengarah ke alamat tujuan saat diklik.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateData((prev) => ({
+                        ...prev,
+                        site: {
+                          ...prev.site,
+                          sosialMedia: [
+                            ...prev.site.sosialMedia,
+                            { label: "Instagram", href: "https://" },
+                          ],
+                        },
+                      }))
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-accent px-4 py-2 font-heading text-xs font-semibold text-surface transition-colors hover:bg-accent-dark"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    <span>Tambah Link</span>
+                  </button>
+                </div>
+
+                {data.site.sosialMedia.length === 0 ? (
+                  <div className="mt-5 rounded-xl border border-dashed border-ink/20 bg-surface p-6 text-center text-xs text-muted">
+                    Belum ada link sosial media atau tautan eksternal. Klik{" "}
+                    <strong className="text-ink">&ldquo;Tambah Link&rdquo;</strong>{" "}
+                    untuk menambahkan.
+                  </div>
+                ) : (
+                  <div className="mt-5 space-y-3">
+                    {data.site.sosialMedia.map((linkItem, idx) => {
+                      const normalizedHref = normalizeExternalUrl(linkItem.href);
+                      return (
+                        <div
+                          key={idx}
+                          className="grid grid-cols-1 gap-3 rounded-xl border border-ink/10 bg-surface/60 p-4 sm:grid-cols-12 sm:items-end"
+                        >
+                          <div className="sm:col-span-4">
+                            <label className={labelClass}>Label Tautan</label>
+                            <input
+                              type="text"
+                              value={linkItem.label}
+                              placeholder="Mis. Instagram / TikTok / Maps"
+                              onChange={(e) =>
+                                updateData((prev) => ({
+                                  ...prev,
+                                  site: {
+                                    ...prev.site,
+                                    sosialMedia: prev.site.sosialMedia.map(
+                                      (item, i) =>
+                                        i === idx
+                                          ? { ...item, label: e.target.value }
+                                          : item
+                                    ),
+                                  },
+                                }))
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+
+                          <div className="sm:col-span-6">
+                            <label className={labelClass}>
+                              URL Tujuan (Otomatis https://)
+                            </label>
+                            <input
+                              type="text"
+                              value={linkItem.href}
+                              placeholder="https://instagram.com/kaleraproduction"
+                              onChange={(e) =>
+                                updateData((prev) => ({
+                                  ...prev,
+                                  site: {
+                                    ...prev.site,
+                                    sosialMedia: prev.site.sosialMedia.map(
+                                      (item, i) =>
+                                        i === idx
+                                          ? { ...item, href: e.target.value }
+                                          : item
+                                    ),
+                                  },
+                                }))
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                            {normalizedHref ? (
+                              <a
+                                href={normalizedHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Uji buka ${normalizedHref}`}
+                                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-ink/15 bg-white text-accent transition-colors hover:border-gold hover:bg-gold-soft/50"
+                              >
+                                <ExternalLink className="h-4 w-4" />
+                              </a>
+                            ) : null}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateData((prev) => ({
+                                  ...prev,
+                                  site: {
+                                    ...prev.site,
+                                    sosialMedia: prev.site.sosialMedia.filter(
+                                      (_, i) => i !== idx
+                                    ),
+                                  },
+                                }))
+                              }
+                              aria-label={`Hapus link ${linkItem.label || idx + 1}`}
+                              title="Hapus link"
+                              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-700 transition-colors hover:bg-red-100"
+                            >
+                              <Trash2 className="h-4 w-4" strokeWidth={1.8} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
               <section className="rounded-2xl border border-ink/10 bg-white p-6 sm:p-7">
                 <h2 className="font-heading text-xl font-bold text-ink">
                   Angka Sorotan Beranda
@@ -1177,6 +1380,10 @@ export function AdminPortal({
           {/* LAYOUT LANDING PAGE */}
           {activePage === "layout" ? (
             <LayoutTab
+              homeMode={data.homeMode ?? "fullpage"}
+              onHomeModeChange={(nextMode) =>
+                updateData((prev) => ({ ...prev, homeMode: nextMode }))
+              }
               layout={data.homeLayout}
               onChange={(nextLayout) =>
                 updateData((prev) => ({ ...prev, homeLayout: nextLayout }))
@@ -1195,12 +1402,11 @@ export function AdminPortal({
             <div className="space-y-6">
               <section className="rounded-2xl border border-ink/10 bg-white p-6 sm:p-7">
                 <h2 className="font-heading text-xl font-bold text-ink">
-                  Teks &amp; 4 Slot Foto Hero
+                  Teks &amp; Video Latar Hero
                 </h2>
                 <p className="mt-1 text-xs text-muted sm:text-sm">
-                  Foto Hero otomatis disembunyikan di website selama belum
-                  diunggah (Mode Typography-First), dan langsung muncul begitu
-                  Anda upload foto asli di sini.
+                  Atur judul utama, subjudul, serta video latar sinematik &amp;
+                  poster Hero yang tampil di halaman depan.
                 </p>
 
                 <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1263,52 +1469,256 @@ export function AdminPortal({
                   </div>
                 </div>
 
-                <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
-                  {data.site.heroImages.map((img, idx) => (
-                    <div
-                      key={img.id}
-                      className="space-y-3 rounded-2xl border border-ink/10 bg-surface/50 p-4"
-                    >
-                      <ImageUploadField
-                        label={`Foto Hero ${idx + 1}`}
-                        value={img.imageUrl}
+                {/* Video Latar Sinematik & Gambar Poster Hero */}
+                <div className="mt-7 border-t border-ink/10 pt-6">
+                  <div className="mb-5">
+                    <h3 className="font-heading text-base font-bold text-ink">
+                      Video Latar Sinematik &amp; Poster Hero
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      Unggah video latar (.mp4 / .webm) dan gambar poster
+                      langsung dari sini, lalu klik{" "}
+                      <strong className="text-ink">Simpan Perubahan</strong> di
+                      pojok kanan atas. Jika dikosongkan, Hero otomatis
+                      menampilkan latar gradient emerald gelap &amp; cahaya
+                      emas.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                    <div className="space-y-5 rounded-2xl border border-ink/10 bg-surface/50 p-4 sm:p-5 lg:col-span-7">
+                      <VideoUploadField
+                        label="Video Latar Hero — MP4 (Utama)"
+                        value={data.site.heroVideoMp4Url ?? ""}
+                        accept="video/mp4"
+                        placeholder="URL .mp4 (mis. hasil upload atau /videos/hero.mp4)"
                         onChange={(url) =>
                           updateData((prev) => ({
                             ...prev,
-                            site: {
-                              ...prev.site,
-                              heroImages: prev.site.heroImages.map((h, i) =>
-                                i === idx ? { ...h, imageUrl: url } : h
-                              ),
-                            },
+                            site: { ...prev.site, heroVideoMp4Url: url },
                           }))
                         }
                       />
 
-                      <div>
-                        <label className={labelClass}>
-                          Label / Alt Teks Foto {idx + 1}
-                        </label>
-                        <input
-                          type="text"
-                          value={img.label}
-                          onChange={(e) =>
+                      <div className="border-t border-ink/10 pt-4">
+                        <VideoUploadField
+                          label="Video Latar Hero — WebM (Opsional / Lebih Ringan)"
+                          value={data.site.heroVideoWebmUrl ?? ""}
+                          accept="video/webm"
+                          placeholder="Opsional — URL .webm untuk ukuran lebih hemat"
+                          helperText="Opsional. Jika diisi, browser modern akan memprioritaskan versi WebM yang lebih hemat kuota."
+                          onChange={(url) =>
+                            updateData((prev) => ({
+                              ...prev,
+                              site: { ...prev.site, heroVideoWebmUrl: url },
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-ink/10 bg-surface/50 p-4 sm:p-5 lg:col-span-5">
+                      <ImageUploadField
+                        label="Gambar Poster Hero (Cover Awal & Mode Hemat Data)"
+                        value={data.site.heroPosterUrl ?? ""}
+                        onChange={(url) =>
+                          updateData((prev) => ({
+                            ...prev,
+                            site: { ...prev.site, heroPosterUrl: url },
+                          }))
+                        }
+                        aspectClass="aspect-video"
+                        helperText="Tampil saat video sedang dimuat dan di HP dengan mode hemat data atau reduced-motion."
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold/40 bg-gold-soft/40 px-4 py-3 text-xs">
+                    <span className="text-ink">
+                      Untuk menambahkan{" "}
+                      <strong>foto dokumentasi event yang sudah selesai</strong>{" "}
+                      agar tampil di Landing Page (bagian Portofolio), gunakan
+                      menu <strong>Portofolio (Selesai)</strong>.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectPage("portofolio")}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 font-heading text-xs font-semibold text-surface hover:bg-accent-dark"
+                    >
+                      <span>Kelola Foto Event Selesai</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* GALERI MOMEN EVENT — SLIDE ASIMETRIS SETELAH HERO */}
+              <section className="rounded-2xl border border-gold/40 bg-white p-6 sm:p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-heading text-xl font-bold text-ink">
+                      Galeri Momen Event — Slide Setelah Hero (
+                      {(data.site.landingGallery || []).filter((g) =>
+                        g.imageUrl?.trim()
+                      ).length}
+                      /6 Foto)
+                    </h2>
+                    <p className="mt-1 text-xs leading-relaxed text-muted sm:text-sm">
+                      Tampil sebagai slide kolase foto asimetris tepat setelah
+                      Hero di mode Full-Page Sinematik (berbeda dengan halaman
+                      Portofolio).{" "}
+                      <strong className="text-ink">
+                        Jika belum ada foto yang diunggah, slide ini otomatis
+                        disembunyikan.
+                      </strong>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={(data.site.landingGallery || []).length >= 6}
+                    onClick={() =>
+                      updateData((prev) => ({
+                        ...prev,
+                        site: {
+                          ...prev.site,
+                          landingGallery: [
+                            ...(prev.site.landingGallery || []),
+                            {
+                              id: `lg-${Date.now()}`,
+                              imageUrl: "",
+                              caption: "",
+                              tag: "Momen Event",
+                            },
+                          ],
+                        },
+                      }))
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-accent px-4 py-2 font-heading text-xs font-semibold text-surface transition-colors hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+                    <span>Tambah Foto Galeri</span>
+                  </button>
+                </div>
+
+                {(data.site.landingGallery || []).length === 0 ? (
+                  <div className="mt-5 rounded-xl border border-dashed border-ink/20 bg-surface p-6 text-center text-xs text-muted">
+                    Belum ada foto galeri momen. Slide Galeri setelah Hero
+                    sedang <strong>tidak ditampilkan</strong>. Klik{" "}
+                    <strong className="text-ink">
+                      &ldquo;Tambah Foto Galeri&rdquo;
+                    </strong>{" "}
+                    kapan pun Anda siap menampilkan dokumentasi visual (ideal
+                    3–6 foto untuk kolase asimetris terbaik).
+                  </div>
+                ) : (
+                  <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+                    {(data.site.landingGallery || []).map((photo, pIdx) => (
+                      <div
+                        key={photo.id}
+                        className="space-y-3 rounded-2xl border border-ink/10 bg-surface/50 p-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-gold-dark uppercase">
+                            Foto Kolase #{pIdx + 1}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateData((prev) => ({
+                                ...prev,
+                                site: {
+                                  ...prev.site,
+                                  landingGallery: (
+                                    prev.site.landingGallery || []
+                                  ).filter((_, i) => i !== pIdx),
+                                },
+                              }))
+                            }
+                            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+
+                        <ImageUploadField
+                          label={`Upload Foto #${pIdx + 1}`}
+                          value={photo.imageUrl}
+                          onChange={(url) =>
                             updateData((prev) => ({
                               ...prev,
                               site: {
                                 ...prev.site,
-                                heroImages: prev.site.heroImages.map((h, i) =>
-                                  i === idx ? { ...h, label: e.target.value } : h
+                                landingGallery: (
+                                  prev.site.landingGallery || []
+                                ).map((item, i) =>
+                                  i === pIdx ? { ...item, imageUrl: url } : item
                                 ),
                               },
                             }))
                           }
-                          className={inputClass}
+                          aspectClass="aspect-video"
                         />
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div>
+                            <label className={labelClass}>
+                              Keterangan Singkat
+                            </label>
+                            <input
+                              type="text"
+                              value={photo.caption}
+                              placeholder="Mis. Sesi Panggung Utama"
+                              onChange={(e) =>
+                                updateData((prev) => ({
+                                  ...prev,
+                                  site: {
+                                    ...prev.site,
+                                    landingGallery: (
+                                      prev.site.landingGallery || []
+                                    ).map((item, i) =>
+                                      i === pIdx
+                                        ? { ...item, caption: e.target.value }
+                                        : item
+                                    ),
+                                  },
+                                }))
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelClass}>
+                              Tag / Kategori (Opsional)
+                            </label>
+                            <input
+                              type="text"
+                              value={photo.tag || ""}
+                              placeholder="Mis. Corporate / Wellness"
+                              onChange={(e) =>
+                                updateData((prev) => ({
+                                  ...prev,
+                                  site: {
+                                    ...prev.site,
+                                    landingGallery: (
+                                      prev.site.landingGallery || []
+                                    ).map((item, i) =>
+                                      i === pIdx
+                                        ? { ...item, tag: e.target.value }
+                                        : item
+                                    ),
+                                  },
+                                }))
+                              }
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </section>
 
               <section className="rounded-2xl border border-ink/10 bg-white p-6 sm:p-7">
@@ -1420,8 +1830,15 @@ export function AdminPortal({
           {activePage === "katalog" ? (
             <CatalogTab
               catalog={data.catalog}
+              categories={data.catalogCategories ?? []}
               onChange={(nextCatalog) =>
                 updateData((prev) => ({ ...prev, catalog: nextCatalog }))
+              }
+              onCategoriesChange={(nextCategories) =>
+                updateData((prev) => ({
+                  ...prev,
+                  catalogCategories: nextCategories,
+                }))
               }
             />
           ) : null}
@@ -1450,6 +1867,26 @@ export function AdminPortal({
           {/* VERIFIKASI BUKTI PEMBAYARAN */}
           {activePage === "verifikasi" ? (
             <PaymentVerificationTab
+              registrations={registrations}
+              loading={loadingRegs}
+              onRefresh={loadRegistrations}
+            />
+          ) : null}
+
+          {/* RIWAYAT PEMBAYARAN & BUKTI BAYAR */}
+          {activePage === "riwayat_bayar" ? (
+            <PaymentHistoryTab
+              upcomingEvents={data.upcomingEvents}
+              registrations={registrations}
+              loading={loadingRegs}
+              onRefresh={loadRegistrations}
+            />
+          ) : null}
+
+          {/* MONITOR DENAH REAL-TIME */}
+          {activePage === "monitor_denah" ? (
+            <SeatMonitorTab
+              upcomingEvents={data.upcomingEvents}
               registrations={registrations}
               loading={loadingRegs}
               onRefresh={loadRegistrations}

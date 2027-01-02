@@ -2,12 +2,38 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { findUpcomingEventBySlug, getCmsData } from "@/lib/cms";
+import type { CmsPromoCode, SeatSelectionMode } from "@/lib/cms-types";
 import {
   createRegistration,
   getAllRegistrations,
   getOccupiedPositions,
   getSoldCountByPackage,
 } from "@/lib/registrations";
+import { formatRupiah } from "@/lib/utils";
+
+function countPromoUsage(
+  registrations: Awaited<ReturnType<typeof getAllRegistrations>>,
+  eventId: string,
+  promoCode: string
+): number {
+  const tag = `[PROMO:${promoCode.toUpperCase()}`;
+  return registrations.filter(
+    (r) =>
+      r.eventId === eventId &&
+      r.paymentStatus !== "dibatalkan" &&
+      ((r.paymentNote || "").toUpperCase().includes(tag) ||
+        (r.catatan || "").toUpperCase().includes(tag))
+  ).length;
+}
+
+function computePromoDiscount(promo: CmsPromoCode, subtotal: number): number {
+  if (subtotal <= 0 || promo.nilai <= 0) return 0;
+  if (promo.tipe === "persen") {
+    const pct = Math.min(100, Math.max(0, promo.nilai));
+    return Math.min(subtotal, Math.round((subtotal * pct) / 100));
+  }
+  return Math.min(subtotal, Math.round(promo.nilai));
+}
 
 export async function GET(request: Request) {
   const authenticated = await isAdminAuthenticated();
@@ -58,7 +84,15 @@ export async function POST(request: Request) {
       email?: string;
       catatan?: string;
       selectedPositions?: string[];
+      promoCode?: string;
+      /** Khusus input cepat On The Spot (Walk-in) dari panel /admin */
+      adminOts?: boolean;
+      initialPaid?: boolean;
+      initialCheckIn?: boolean;
+      autoAssignPositions?: boolean;
     };
+
+    const isAdminOts = Boolean(body.adminOts) && (await isAdminAuthenticated());
 
     const eventSlug = (body.eventSlug || "").trim();
     const packageId = (body.packageId || "").trim();
@@ -88,7 +122,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!event.registrasiAktif || event.status === "Ditutup") {
+    if (!isAdminOts && (!event.registrasiAktif || event.status === "Ditutup")) {
       return NextResponse.json(
         { error: "Pendaftaran untuk event ini sedang ditutup." },
         { status: 400 }
@@ -107,7 +141,7 @@ export async function POST(request: Request) {
     const soldMap = getSoldCountByPackage(existing, event.id);
     const alreadySold = soldMap[pkg.id] || 0;
 
-    if (pkg.kuota > 0 && alreadySold + jumlahTiket > pkg.kuota) {
+    if (!isAdminOts && pkg.kuota > 0 && alreadySold + jumlahTiket > pkg.kuota) {
       const remaining = Math.max(0, pkg.kuota - alreadySold);
       return NextResponse.json(
         {
@@ -120,62 +154,132 @@ export async function POST(request: Request) {
       );
     }
 
-    // Validasi pemilihan posisi/matras jika denah aktif
-    let normalizedPositions: string[] = [];
-    if (event.denahAktif && event.denahBaris && event.denahBaris.length > 0) {
-      const perTicket = Math.max(1, pkg.posisiPerTiket || 1);
-      const requiredCount = jumlahTiket * perTicket;
-      const rawPositions = Array.isArray(body.selectedPositions)
-        ? body.selectedPositions
-        : [];
-      const uniquePositions = Array.from(
-        new Set(rawPositions.map((p) => String(p).trim().toUpperCase()).filter(Boolean))
-      );
+    // Validasi & hitung Kode Promo / Voucher (jika diisi)
+    const subtotal = Math.max(0, pkg.harga * jumlahTiket);
+    let finalTotal = subtotal;
+    let paymentNote: string | undefined = isAdminOts
+      ? "Pendaftaran Walk-in / On The Spot (Admin)"
+      : undefined;
 
-      if (uniquePositions.length !== requiredCount) {
-        const unitLabel = event.denahLabelUnit || "posisi";
+    const rawPromo = (body.promoCode || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (rawPromo) {
+      const promo = (event.promoCodes || []).find(
+        (p) => p.aktif && p.kode.toUpperCase() === rawPromo
+      );
+      if (!promo) {
         return NextResponse.json(
-          {
-            error: `Silakan pilih tepat ${requiredCount} ${unitLabel.toLowerCase()} pada denah sesuai paket yang dipilih.`,
-          },
+          { error: `Kode promo "${rawPromo}" tidak valid atau sudah nonaktif.` },
           { status: 400 }
         );
       }
 
-      // Bangun daftar posisi yang diizinkan untuk paket ini
-      const allowedForPackage = new Set<string>();
-      for (const row of event.denahBaris) {
-        if (row.packageId === "all" || row.packageId === pkg.id) {
-          for (let col = 1; col <= row.jumlahKursi; col++) {
-            allowedForPackage.add(`${row.label.toUpperCase()}${col}`);
-          }
-        }
-      }
-
-      for (const pos of uniquePositions) {
-        if (!allowedForPackage.has(pos)) {
+      if (promo.kuota > 0) {
+        const used = countPromoUsage(existing, event.id, promo.kode);
+        if (used >= promo.kuota) {
           return NextResponse.json(
-            {
-              error: `Posisi ${pos} tidak termasuk dalam zona paket "${pkg.nama}".`,
-            },
-            { status: 400 }
+            { error: `Maaf, kuota kode promo "${promo.kode}" sudah habis.` },
+            { status: 409 }
           );
         }
       }
 
-      const occupied = new Set(getOccupiedPositions(existing, event.id));
-      const conflicts = uniquePositions.filter((pos) => occupied.has(pos));
-      if (conflicts.length > 0) {
-        return NextResponse.json(
-          {
-            error: `Posisi ${conflicts.join(", ")} baru saja dipilih oleh peserta lain. Silakan pilih posisi yang masih tersedia.`,
-            occupiedPositions: Array.from(occupied),
-          },
-          { status: 409 }
-        );
-      }
+      const discount = computePromoDiscount(promo, subtotal);
+      finalTotal = Math.max(0, subtotal - discount);
+      const promoTag = `[PROMO:${promo.kode} -${formatRupiah(discount)}]`;
+      paymentNote = paymentNote ? `${paymentNote} • ${promoTag}` : promoTag;
+    }
 
-      normalizedPositions = uniquePositions;
+    // Pengelolaan 3 Mode Kode Tempat: tanpa_denah | pilih_sendiri | otomatis_sistem
+    const denahMode: SeatSelectionMode =
+      event.denahMode || (event.denahAktif ? "pilih_sendiri" : "tanpa_denah");
+    const hasRows = Array.isArray(event.denahBaris) && event.denahBaris.length > 0;
+    const lockedByAdmin = (event.denahTerkunci || []).map((c) =>
+      c.trim().toUpperCase()
+    );
+    const occupiedAll = new Set([
+      ...getOccupiedPositions(existing, event.id),
+      ...lockedByAdmin,
+    ]);
+
+    let normalizedPositions: string[] = [];
+
+    if (denahMode !== "tanpa_denah" && hasRows && event.denahBaris) {
+      const perTicket = Math.max(1, pkg.posisiPerTiket || 1);
+      const requiredCount = jumlahTiket * perTicket;
+
+      // Daftar posisi yang diizinkan untuk paket ini (berurutan sesuai baris & nomor)
+      const allowedList: string[] = [];
+      for (const row of event.denahBaris) {
+        if (row.packageId === "all" || row.packageId === pkg.id) {
+          for (let col = 1; col <= row.jumlahKursi; col++) {
+            allowedList.push(`${row.label.toUpperCase()}${col}`);
+          }
+        }
+      }
+      const allowedSet = new Set(allowedList);
+
+      const useAutoAssign =
+        denahMode === "otomatis_sistem" ||
+        (isAdminOts && Boolean(body.autoAssignPositions));
+
+      if (useAutoAssign) {
+        const freeSlots = allowedList.filter((code) => !occupiedAll.has(code));
+        if (freeSlots.length < requiredCount) {
+          const unitLabel = event.denahLabelUnit || "posisi";
+          return NextResponse.json(
+            {
+              error: `Maaf, sisa ${unitLabel.toLowerCase()} kosong untuk paket "${pkg.nama}" hanya tinggal ${freeSlots.length}.`,
+            },
+            { status: 409 }
+          );
+        }
+        normalizedPositions = freeSlots.slice(0, requiredCount);
+      } else {
+        const rawPositions = Array.isArray(body.selectedPositions)
+          ? body.selectedPositions
+          : [];
+        const uniquePositions = Array.from(
+          new Set(
+            rawPositions
+              .map((p) => String(p).trim().toUpperCase())
+              .filter(Boolean)
+          )
+        );
+
+        if (uniquePositions.length !== requiredCount) {
+          const unitLabel = event.denahLabelUnit || "posisi";
+          return NextResponse.json(
+            {
+              error: `Silakan pilih tepat ${requiredCount} ${unitLabel.toLowerCase()} pada denah sesuai paket yang dipilih.`,
+            },
+            { status: 400 }
+          );
+        }
+
+        for (const pos of uniquePositions) {
+          if (!allowedSet.has(pos)) {
+            return NextResponse.json(
+              {
+                error: `Posisi ${pos} tidak termasuk dalam zona paket "${pkg.nama}".`,
+              },
+              { status: 400 }
+            );
+          }
+        }
+
+        const conflicts = uniquePositions.filter((pos) => occupiedAll.has(pos));
+        if (conflicts.length > 0) {
+          return NextResponse.json(
+            {
+              error: `Posisi ${conflicts.join(", ")} sudah terisi atau dikunci panitia. Silakan pilih posisi yang masih tersedia.`,
+              occupiedPositions: Array.from(occupiedAll),
+            },
+            { status: 409 }
+          );
+        }
+
+        normalizedPositions = uniquePositions;
+      }
     }
 
     const registration = await createRegistration({
@@ -189,6 +293,14 @@ export async function POST(request: Request) {
       packageNama: pkg.nama,
       hargaSatuan: pkg.harga,
       jumlahTiket,
+      totalHargaOverride: finalTotal,
+      initialPaymentStatus: isAdminOts
+        ? body.initialPaid === false
+          ? "menunggu_bayar"
+          : "lunas"
+        : undefined,
+      initialCheckedIn: isAdminOts ? Boolean(body.initialCheckIn) : false,
+      paymentNote,
       namaPeserta,
       whatsapp,
       email,

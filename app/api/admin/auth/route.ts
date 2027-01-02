@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import {
   ADMIN_COOKIE_NAME,
   createSessionToken,
-  isAdminAuthenticated,
+  getAdminSessionRole,
   isUsingDefaultPassword,
-  verifyAdminPassword,
+  verifyAdminPasswordRole,
 } from "@/lib/admin-auth";
 
 export async function GET() {
-  const authenticated = await isAdminAuthenticated();
+  const role = await getAdminSessionRole();
   return NextResponse.json({
-    authenticated,
+    authenticated: role !== null,
+    role,
     usingDefaultPassword: isUsingDefaultPassword(),
   });
 }
@@ -30,7 +31,8 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!verifyAdminPassword(password)) {
+    const role = verifyAdminPasswordRole(password);
+    if (!role) {
       return NextResponse.json(
         { error: "Kata sandi salah. Silakan coba lagi." },
         { status: 401 }
@@ -41,8 +43,8 @@ export async function POST(request: Request) {
     const isHttps =
       forwardedProto === "https" || new URL(request.url).protocol === "https:";
 
-    const token = createSessionToken();
-    const response = NextResponse.json({ authenticated: true });
+    const token = createSessionToken(role);
+    const response = NextResponse.json({ authenticated: true, role });
 
     response.cookies.set(ADMIN_COOKIE_NAME, token, {
       httpOnly: true,
@@ -62,7 +64,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE() {
-  const response = NextResponse.json({ authenticated: false });
+  const response = NextResponse.json({ authenticated: false, role: null });
   response.cookies.set(ADMIN_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",

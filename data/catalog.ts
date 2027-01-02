@@ -1,11 +1,15 @@
 import type { CatalogCategory, CmsCatalogItem } from "@/lib/cms-types";
 
-export const catalogCategories: ReadonlyArray<"Semua" | CatalogCategory> = [
-  "Semua",
+export const defaultCatalogCategories: string[] = [
   "Corporate",
   "Seminar & Workshop",
   "Festival & Bazar",
   "Produksi & Stage",
+];
+
+export const catalogCategories: ReadonlyArray<"Semua" | CatalogCategory> = [
+  "Semua",
+  ...defaultCatalogCategories,
 ];
 
 /**

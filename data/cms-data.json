@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-25T10:36:38.193Z",
+  "updatedAt": "2027-01-02T08:54:30.545Z",
   "site": {
     "namaPerusahaan": "Kalera Production",
     "namaSingkat": "Kalera",
@@ -50,7 +50,7 @@
       "whatsappNumber": "6281200001234",
       "whatsappDisplay": "+62 812-0000-1234",
       "whatsappDefaultMessage": "Halo Tim Kalera Production, saya ingin berdiskusi mengenai rencana event kami.",
-      "email": "halo@kalera.co.id",
+      "email": "kaleraproduction@gmail.com",
       "alamat": "Jawa Timur, Indonesia — Melayani Area Madiun, Surabaya",
       "jamOperasional": "Senin – Jumat, 09.00 – 18.00 WIB"
     },
@@ -58,14 +58,6 @@
       {
         "label": "Instagram",
         "href": "https://instagram.com"
-      },
-      {
-        "label": "LinkedIn",
-        "href": "https://linkedin.com"
-      },
-      {
-        "label": "TikTok",
-        "href": "https://tiktok.com"
       }
     ],
     "statistik": [
@@ -87,8 +79,10 @@
         "label": "Respons Penawaran",
         "keterangan": "Komunikasi cepat dan penyusunan rancangan konsep serta RAB awal secara transparan."
       }
-    ]
+    ],
+    "heroVideoMp4Url": ""
   },
+  "homeMode": "fullpage",
   "homeLayout": [
     {
       "id": "hero",
@@ -156,6 +150,13 @@
       "description": "Kartu ajakan konsultasi berlatar hijau emerald & emas.",
       "enabled": true
     }
+  ],
+  "catalogCategories": [
+    "Corporate",
+    "Seminar & Workshop",
+    "Festival & Bazar",
+    "Produksi & Stage",
+    "Private Event"
   ],
   "catalog": [
     {
@@ -227,115 +228,25 @@
       "tone": "ink",
       "imageLabel": "Visual Katalog — Produksi Panggung & AV",
       "imageUrl": ""
-    }
-  ],
-  "upcomingEvents": [
+    },
     {
-      "id": "kalera-wellness-yoga-release",
-      "slug": "kalera-wellness-yoga-release",
-      "judul": "Kalera Wellness Session — Yoga & Emotional Release",
-      "kategori": "Wellness & Mindfulness",
-      "status": "Pendaftaran Dibuka",
-      "tanggal": "31 Januari 2027",
-      "waktu": "07.30 – 12.00 WIB",
-      "lokasi": "Grand Marcure, Madiun, Jawa Timur",
-      "deskripsi": "Sesi pagi yang tenang untuk melepaskan penat melalui mindful yoga flow, breathwork, dan sesi emotional release bersama instruktur berpengalaman dalam suasana hangat dan intim.",
-      "ctaLabel": "Daftar & Pilih Paket",
-      "ctaUrl": "",
-      "tone": "accent",
-      "posterLabel": "Poster — Kalera Wellness Yoga & Release",
-      "posterImageUrl": "",
-      "registrasiAktif": true,
-      "instruksiPembayaran": "Transfer ke rekening resmi Kalera Production (ubah nomor rekening / QRIS ini di /admin → Event Mendatang), lalu kirim bukti transfer via tombol WhatsApp di bawah.",
-      "paketTiket": [
-        {
-          "id": "pkg-wellness-reguler",
-          "nama": "FIRST BLOOM — Early Bird",
-          "harga": 275000,
-          "kuota": 40,
-          "deskripsi": "Akses penuh sesi Yoga & Release (bawa matras pribadi). Harga dapat diperbarui di /admin saat sudah konfirmasi.",
-          "fasilitas": [
-            "Sesi Yoga & Breathwork bersama instruktur",
-            "Sesi Emotional Release & relaksasi penutup",
-            "Air mineral & refreshment ringan",
-            "E-Ticket QR Code untuk check-in cepat"
-          ]
-        },
-        {
-          "id": "pkg-wellness-allin",
-          "nama": "BESTIE PASS — First Bloom",
-          "harga": 530000,
-          "kuota": 25,
-          "posisiPerTiket": 2,
-          "deskripsi": "Pengalaman lengkap tanpa ribet—matras disediakan di lokasi lengkap dengan healthy drink & wellness kit.",
-          "fasilitas": [
-            "Seluruh manfaat Reguler Pass",
-            "Peminjaman matras yoga + handuk kecil",
-            "Healthy drink / cold-pressed juice & light snack",
-            "Dokumentasi foto personal & grup"
-          ],
-          "unggulan": true
-        },
-        {
-          "id": "pkg-wellness-bestie",
-          "nama": "BLOOM CIRCLE — Regular",
-          "harga": 300000,
-          "kuota": 15,
-          "deskripsi": "Paket hemat berdua bersama teman atau pasangan untuk menikmati sesi pemulihan pagi bersama.",
-          "fasilitas": [
-            "Berlaku untuk 2 peserta dalam 1 kode QR check-in",
-            "Akses penuh seluruh rangkaian Yoga & Release",
-            "Healthy drink untuk 2 orang",
-            "Prioritas posisi matras bersebelahan"
-          ]
-        },
-        {
-          "id": "pkg-1798194949199",
-          "nama": "BESTIE PASS — Bloom Circle",
-          "harga": 580000,
-          "kuota": 30,
-          "posisiPerTiket": 2,
-          "deskripsi": "Deskripsi singkat paket tiket.",
-          "fasilitas": [
-            "Akses penuh sesi acara"
-          ]
-        }
+      "id": "paket-1798873040912",
+      "judul": "Party Planner",
+      "kategori": "Private Event",
+      "kapasitas": "50 – 200 Peserta",
+      "estimasiHarga": "",
+      "deskripsi": "Tulis ringkasan singkat mengenai paket layanan ini.",
+      "fasilitas": [
+        "Perencanaan konsep & rundown acara",
+        "Koordinasi teknis dan tim lapangan"
       ],
-      "denahAktif": true,
-      "denahLabelDepan": "Area Instruktur & Panggung",
-      "denahLabelUnit": "Matras",
-      "denahBaris": [
-        {
-          "id": "row-a",
-          "label": "A",
-          "jumlahKursi": 8,
-          "packageId": "pkg-wellness-allin",
-          "zonaLabel": "Baris Depan — Bestie Pass First Bloom"
-        },
-        {
-          "id": "row-b",
-          "label": "B",
-          "jumlahKursi": 8,
-          "packageId": "pkg-wellness-reguler",
-          "zonaLabel": "Zona First Bloom — Early Bird"
-        },
-        {
-          "id": "row-c",
-          "label": "C",
-          "jumlahKursi": 8,
-          "packageId": "pkg-wellness-bestie",
-          "zonaLabel": "Zona Bloom Circle — Regular"
-        },
-        {
-          "id": "row-d",
-          "label": "D",
-          "jumlahKursi": 8,
-          "packageId": "pkg-1798194949199",
-          "zonaLabel": "Zona Bestie Pass — Bloom Circle"
-        }
-      ]
+      "tone": "accent",
+      "imageLabel": "Visual Katalog — Paket 5",
+      "imageUrl": "",
+      "unggulan": false
     }
   ],
+  "upcomingEvents": [],
   "events": [],
   "services": [
     {

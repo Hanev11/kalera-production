@@ -3,17 +3,34 @@ import type { EventCategory } from "@/data/events";
 import type { ServiceItem } from "@/data/services";
 import type { TestimonialItem } from "@/data/testimonials";
 
-export type CatalogCategory =
-  | "Corporate"
-  | "Seminar & Workshop"
-  | "Festival & Bazar"
-  | "Produksi & Stage";
+export type CatalogCategory = string;
 
 export type UpcomingEventStatus =
   | "Segera Hadir"
   | "Open Tenant"
   | "Pendaftaran Dibuka"
   | "Ditutup";
+
+export type HomeMode = "fullpage" | "classic";
+
+export type SeatSelectionMode =
+  | "tanpa_denah"
+  | "pilih_sendiri"
+  | "otomatis_sistem";
+
+export interface CmsPromoCode {
+  id: string;
+  /** Kode voucher uppercase tanpa spasi, mis. EARLYBIRD / KALERA10 */
+  kode: string;
+  /** Tipe potongan: persen (%) atau nominal Rupiah */
+  tipe: "persen" | "nominal";
+  /** Nilai diskon (mis. 15 untuk 15%, atau 25000 untuk Rp 25.000) */
+  nilai: number;
+  /** Batas kuota pemakaian (0 = tanpa batas) */
+  kuota: number;
+  aktif: boolean;
+  keterangan?: string;
+}
 
 export type HomeSectionId =
   | "hero"
@@ -43,6 +60,13 @@ export interface CmsHeroImage {
   imageUrl?: string;
 }
 
+export interface CmsLandingGalleryPhoto {
+  id: string;
+  imageUrl: string;
+  caption: string;
+  tag?: string;
+}
+
 export interface CmsStatItem {
   nilai: number;
   suffix: string;
@@ -65,6 +89,13 @@ export interface CmsSiteSettings {
   heroHeadingLine1: string;
   heroHeadingAccent: string;
   heroSubtitle: string;
+  /** Video latar sinematik Hero (opsional, upload via /admin atau fallback /videos/hero.mp4) */
+  heroVideoMp4Url?: string;
+  heroVideoWebmUrl?: string;
+  /** Gambar poster Hero saat video memuat / mode hemat data */
+  heroPosterUrl?: string;
+  /** Galeri foto momen event (tampil sebagai slide asimetris setelah Hero jika minimal 1 foto diisi) */
+  landingGallery?: CmsLandingGalleryPhoto[];
   heroImages: CmsHeroImage[];
   aboutTitle: string;
   aboutParagraph1: string;
@@ -102,8 +133,12 @@ export interface CmsCatalogItem {
 export interface CmsTicketPackage {
   id: string;
   nama: string;
-  /** Harga per tiket dalam Rupiah (0 = Gratis) */
+  /** Harga jual aktif per tiket dalam Rupiah (0 = Gratis) */
   harga: number;
+  /** Harga coret / harga normal referensi dalam Rupiah (opsional, tampil dicoret jika > harga) */
+  hargaCoret?: number;
+  /** Label promo singkat opsional, mis. "Early Bird", "Promo Spesial" */
+  labelPromo?: string;
   /** Kuota maksimal tiket (0 = tanpa batas) */
   kuota: number;
   /** Jumlah posisi/matras yang dipilih per 1 tiket (default 1; mis. Couple Pass = 2) */
@@ -147,9 +182,15 @@ export interface CmsUpcomingEvent {
   paketTiket: CmsTicketPackage[];
   /** Aktifkan denah visual pemilihan posisi (matras/kursi/booth) per paket */
   denahAktif?: boolean;
+  /** Mode penomoran tempat: tanpa_denah | pilih_sendiri | otomatis_sistem */
+  denahMode?: SeatSelectionMode;
   denahLabelDepan?: string;
   denahLabelUnit?: string;
   denahBaris?: CmsSeatRow[];
+  /** Daftar kode posisi yang dikunci/diblokir panitia (VIP/lorong/rusak), mis. ["A1","B5"] */
+  denahTerkunci?: string[];
+  /** Daftar kode promo / voucher diskon khusus event ini */
+  promoCodes?: CmsPromoCode[];
 }
 
 export type RegistrationPaymentStatus =
@@ -216,7 +257,11 @@ export interface CmsEventItem {
 export interface CmsData {
   updatedAt: string;
   site: CmsSiteSettings;
+  /** Mode tampilan beranda: "fullpage" (5 slide 100dvh) atau "classic" (scroll 11 section) */
+  homeMode?: HomeMode;
   homeLayout: HomeSectionConfig[];
+  /** Daftar kategori katalog yang bisa ditambah/dihapus dari /admin */
+  catalogCategories?: string[];
   catalog: CmsCatalogItem[];
   upcomingEvents: CmsUpcomingEvent[];
   events: CmsEventItem[];

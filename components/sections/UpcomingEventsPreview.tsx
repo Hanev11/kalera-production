@@ -52,7 +52,7 @@ export function UpcomingEventsPreview({
 
         {upcomingEvents.length > 0 ? (
           <StaggerGrid className="mt-14 space-y-6">
-            {upcomingEvents.slice(0, 3).map((ev) => {
+            {upcomingEvents.slice(0, 6).map((ev) => {
               const hasPoster = Boolean(
                 ev.posterImageUrl && ev.posterImageUrl.trim().length > 0
               );
@@ -83,11 +83,18 @@ export function UpcomingEventsPreview({
                       <div className="flex flex-wrap items-center gap-2.5">
                         <span
                           className={cn(
-                            "rounded-full border px-3 py-1 text-xs font-semibold",
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
                             statusStyleMap[ev.status]
                           )}
                         >
-                          {ev.status}
+                          {ev.status === "Segera Hadir" ? (
+                            <Sparkles className="h-3 w-3" strokeWidth={2.2} />
+                          ) : null}
+                          <span>
+                            {ev.status === "Segera Hadir"
+                              ? "Coming Soon • Segera Hadir"
+                              : ev.status}
+                          </span>
                         </span>
                         <span className="rounded-full border border-ink/10 bg-surface px-3 py-1 text-xs font-medium text-muted">
                           {ev.kategori}

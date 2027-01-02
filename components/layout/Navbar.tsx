@@ -21,12 +21,13 @@ function getBrandInitials(name: string): string {
 
 interface NavbarProps {
   site: CmsSiteSettings;
+  fixedOverlay?: boolean;
 }
 
 /**
- * Navbar sticky dengan efek blur saat scroll, logo dinamis, dan menu hamburger di mobile.
+ * Navbar sticky/fixed dengan efek blur saat scroll, logo dinamis, dan menu hamburger di mobile.
  */
-export function Navbar({ site }: NavbarProps) {
+export function Navbar({ site, fixedOverlay = false }: NavbarProps) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -66,9 +67,10 @@ export function Navbar({ site }: NavbarProps) {
     <>
       <header
         className={cn(
-          "sticky top-0 z-40 w-full transition-all duration-300",
-          scrolled
-            ? "border-b border-ink/10 bg-surface/90 backdrop-blur-md"
+          fixedOverlay ? "fixed top-0 right-0 left-0" : "sticky top-0",
+          "z-40 w-full transition-all duration-300",
+          scrolled || fixedOverlay
+            ? "border-b border-ink/10 bg-surface/85 backdrop-blur-md"
             : "border-b border-transparent bg-surface/70 backdrop-blur-xs"
         )}
       >

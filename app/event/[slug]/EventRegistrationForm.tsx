@@ -8,10 +8,17 @@ import {
   Loader2,
   MapPin,
   QrCode,
+  Sparkles,
+  Tag,
   Ticket,
   Users,
+  X,
 } from "lucide-react";
-import type { CmsSeatRow, CmsTicketPackage } from "@/lib/cms-types";
+import type {
+  CmsSeatRow,
+  CmsTicketPackage,
+  SeatSelectionMode,
+} from "@/lib/cms-types";
 import { cn, formatRupiah } from "@/lib/utils";
 import { SeatMapPicker } from "./SeatMapPicker";
 
@@ -21,11 +28,12 @@ interface EventRegistrationFormProps {
   packages: CmsTicketPackage[];
   soldByPackage: Record<string, number>;
   isClosed: boolean;
-  seatMapEnabled: boolean;
+  seatMapMode: SeatSelectionMode;
   seatMapFrontLabel: string;
   seatMapUnitLabel: string;
   seatMapRows: CmsSeatRow[];
   initialOccupiedPositions: string[];
+  hasPromoCodes?: boolean;
 }
 
 /**
@@ -38,11 +46,12 @@ export function EventRegistrationForm({
   packages,
   soldByPackage,
   isClosed,
-  seatMapEnabled,
+  seatMapMode,
   seatMapFrontLabel,
   seatMapUnitLabel,
   seatMapRows,
   initialOccupiedPositions,
+  hasPromoCodes = false,
 }: EventRegistrationFormProps) {
   const router = useRouter();
 
@@ -68,11 +77,82 @@ export function EventRegistrationForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // State Kode Promo / Voucher
+  const [promoInput, setPromoInput] = useState("");
+  const [promoChecking, setPromoChecking] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [appliedPromo, setAppliedPromo] = useState<{
+    kode: string;
+    tipe: "persen" | "nominal";
+    nilai: number;
+    keterangan: string;
+  } | null>(null);
+
   const selectedPackage = packages.find((p) => p.id === selectedPackageId);
-  const totalHarga = selectedPackage ? selectedPackage.harga * jumlahTiket : 0;
-  const hasActiveSeatMap = seatMapEnabled && seatMapRows.length > 0;
+  const subtotalHarga = selectedPackage ? selectedPackage.harga * jumlahTiket : 0;
+  const promoDiscount = appliedPromo
+    ? appliedPromo.tipe === "persen"
+      ? Math.min(
+          subtotalHarga,
+          Math.round((subtotalHarga * Math.min(100, appliedPromo.nilai)) / 100)
+        )
+      : Math.min(subtotalHarga, Math.round(appliedPromo.nilai))
+    : 0;
+  const totalHarga = Math.max(0, subtotalHarga - promoDiscount);
+  const totalHargaCoret =
+    selectedPackage?.hargaCoret &&
+    selectedPackage.hargaCoret > selectedPackage.harga
+      ? selectedPackage.hargaCoret * jumlahTiket
+      : 0;
+  const hasInteractiveSeatMap =
+    seatMapMode === "pilih_sendiri" && seatMapRows.length > 0;
+  const isAutoSeatMode =
+    seatMapMode === "otomatis_sistem" && seatMapRows.length > 0;
+  const hasActiveSeatMap = hasInteractiveSeatMap;
   const slotsPerTicket = Math.max(1, selectedPackage?.posisiPerTiket || 1);
-  const requiredPositions = hasActiveSeatMap ? jumlahTiket * slotsPerTicket : 0;
+  const requiredPositions = hasInteractiveSeatMap
+    ? jumlahTiket * slotsPerTicket
+    : 0;
+
+  const handleApplyPromo = async () => {
+    if (!selectedPackage || !promoInput.trim()) return;
+    setPromoChecking(true);
+    setPromoError(null);
+    try {
+      const response = await fetch("/api/promo/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          eventSlug,
+          packageId: selectedPackage.id,
+          jumlahTiket,
+          code: promoInput.trim(),
+        }),
+      });
+      const result = (await response.json()) as {
+        valid?: boolean;
+        promo?: {
+          kode: string;
+          tipe: "persen" | "nominal";
+          nilai: number;
+          keterangan: string;
+        };
+        error?: string;
+      };
+      if (!response.ok || !result.valid || !result.promo) {
+        setAppliedPromo(null);
+        throw new Error(result.error || "Kode promo tidak valid.");
+      }
+      setAppliedPromo(result.promo);
+      setPromoInput(result.promo.kode);
+    } catch (err) {
+      setPromoError(
+        err instanceof Error ? err.message : "Gagal memeriksa kode promo."
+      );
+    } finally {
+      setPromoChecking(false);
+    }
+  };
 
   const handleSelectPackage = (pkgId: string) => {
     setSelectedPackageId(pkgId);
@@ -128,6 +208,7 @@ export function EventRegistrationForm({
           email,
           catatan,
           selectedPositions: hasActiveSeatMap ? selectedPositions : undefined,
+          promoCode: appliedPromo ? appliedPromo.kode : undefined,
         }),
       });
 
@@ -199,6 +280,16 @@ export function EventRegistrationForm({
               const isSoldOut = remaining !== null && remaining <= 0;
               const isSelected = pkg.id === selectedPackageId;
               const perTicket = Math.max(1, pkg.posisiPerTiket || 1);
+              const hasDiscount = Boolean(
+                pkg.hargaCoret && pkg.hargaCoret > pkg.harga
+              );
+              const discountPercent = hasDiscount
+                ? Math.round(
+                    (((pkg.hargaCoret || 0) - pkg.harga) /
+                      (pkg.hargaCoret || 1)) *
+                      100
+                  )
+                : 0;
 
               return (
                 <button
@@ -240,6 +331,16 @@ export function EventRegistrationForm({
                               Rekomendasi
                             </span>
                           ) : null}
+                          {pkg.labelPromo && pkg.labelPromo.trim().length > 0 ? (
+                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                              {pkg.labelPromo.trim()}
+                            </span>
+                          ) : null}
+                          {hasDiscount ? (
+                            <span className="rounded-full bg-gold px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                              Hemat {discountPercent}%
+                            </span>
+                          ) : null}
                           {hasActiveSeatMap && perTicket > 1 ? (
                             <span className="rounded-full bg-accent/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
                               {perTicket} {seatMapUnitLabel} / Paket
@@ -253,6 +354,11 @@ export function EventRegistrationForm({
                     </div>
 
                     <div className="text-right">
+                      {hasDiscount ? (
+                        <p className="text-xs font-medium text-muted line-through">
+                          {formatRupiah(pkg.hargaCoret || 0)}
+                        </p>
+                      ) : null}
                       <p className="font-heading text-lg font-extrabold text-accent">
                         {formatRupiah(pkg.harga)}
                       </p>
@@ -296,8 +402,8 @@ export function EventRegistrationForm({
           </div>
         </div>
 
-        {/* Langkah 2: Denah Pilih Posisi Visual (tampil jika denahAktif) */}
-        {hasActiveSeatMap ? (
+        {/* Langkah 2: Denah Pilih Posisi Visual atau Info Auto-Assign */}
+        {hasInteractiveSeatMap ? (
           <SeatMapPicker
             frontLabel={seatMapFrontLabel}
             unitLabel={seatMapUnitLabel}
@@ -309,6 +415,27 @@ export function EventRegistrationForm({
             selectedPositions={selectedPositions}
             onTogglePosition={handleTogglePosition}
           />
+        ) : isAutoSeatMode ? (
+          <div className="rounded-2xl border border-gold/45 bg-white p-5 sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/50 bg-gold-soft/70 text-accent">
+                <Sparkles className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="font-heading text-xs font-bold tracking-[0.14em] text-gold-dark uppercase">
+                  Penomoran {seatMapUnitLabel} Otomatis
+                </p>
+                <p className="mt-1 text-sm font-semibold text-ink">
+                  Nomor {seatMapUnitLabel.toLowerCase()} akan ditetapkan otomatis
+                  oleh sistem sesuai paket pilihan Anda.
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Setelah pendaftaran selesai, nomor posisi langsung tertera
+                  pada E-Ticket QR Code Anda.
+                </p>
+              </div>
+            </div>
+          </div>
         ) : null}
       </div>
 
@@ -425,6 +552,76 @@ export function EventRegistrationForm({
             </div>
           </div>
 
+          {/* Kode Promo / Voucher (jika tersedia di event) */}
+          {hasPromoCodes ? (
+            <div className="mt-5 rounded-xl border border-gold/40 bg-gold-soft/35 p-3.5">
+              <label
+                htmlFor="promo-code-input"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-ink uppercase"
+              >
+                <Tag className="h-3.5 w-3.5 text-gold-dark" />
+                <span>Punya Kode Promo / Voucher?</span>
+              </label>
+
+              {appliedPromo ? (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs">
+                  <div>
+                    <span className="font-mono font-bold text-emerald-900">
+                      {appliedPromo.kode}
+                    </span>
+                    <span className="ml-2 font-semibold text-emerald-800">
+                      (
+                      {appliedPromo.tipe === "persen"
+                        ? `Diskon ${appliedPromo.nilai}%`
+                        : `Potongan ${formatRupiah(appliedPromo.nilai)}`}
+                      )
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedPromo(null);
+                      setPromoInput("");
+                      setPromoError(null);
+                    }}
+                    aria-label="Hapus kode promo"
+                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-emerald-800 hover:bg-emerald-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id="promo-code-input"
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => {
+                      setPromoInput(e.target.value.toUpperCase());
+                      if (promoError) setPromoError(null);
+                    }}
+                    placeholder="Contoh: EARLYBIRD"
+                    className="w-full rounded-lg border border-ink/15 bg-white px-3 py-2 font-mono text-xs text-ink uppercase placeholder:font-sans placeholder:normal-case focus:border-ink focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={promoChecking || !promoInput.trim()}
+                    onClick={handleApplyPromo}
+                    className="shrink-0 cursor-pointer rounded-lg bg-accent px-3.5 py-2 font-heading text-xs font-semibold text-surface hover:bg-accent-dark disabled:opacity-50"
+                  >
+                    {promoChecking ? "..." : "Terapkan"}
+                  </button>
+                </div>
+              )}
+
+              {promoError ? (
+                <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                  {promoError}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
           {/* Ringkasan Pesanan */}
           <div className="mt-6 space-y-2.5 rounded-xl border border-ink/10 bg-surface p-4 text-sm">
             <div className="flex items-center justify-between gap-2 text-xs text-muted">
@@ -434,6 +631,17 @@ export function EventRegistrationForm({
               </span>
               <span>× {jumlahTiket}</span>
             </div>
+
+            {promoDiscount > 0 && appliedPromo ? (
+              <div className="flex items-center justify-between gap-2 text-xs text-emerald-700">
+                <span className="font-medium">
+                  Promo ({appliedPromo.kode})
+                </span>
+                <span className="font-bold">
+                  - {formatRupiah(promoDiscount)}
+                </span>
+              </div>
+            ) : null}
 
             {hasActiveSeatMap ? (
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -460,9 +668,21 @@ export function EventRegistrationForm({
               <span className="text-xs font-semibold tracking-wide text-muted uppercase">
                 Total Pembayaran
               </span>
-              <span className="font-heading text-xl font-extrabold text-accent">
-                {formatRupiah(totalHarga)}
-              </span>
+              <div className="text-right">
+                {totalHargaCoret > totalHarga ? (
+                  <p className="text-xs font-medium text-muted line-through">
+                    {formatRupiah(totalHargaCoret)}
+                  </p>
+                ) : null}
+                <span className="font-heading text-xl font-extrabold text-accent">
+                  {formatRupiah(totalHarga)}
+                </span>
+                {totalHargaCoret > totalHarga ? (
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    Anda hemat {formatRupiah(totalHargaCoret - totalHarga)}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </div>
 

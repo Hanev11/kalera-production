@@ -15,12 +15,13 @@ import {
   getOccupiedPositions,
   getSoldCountByPackage,
 } from "@/lib/registrations";
-import { buildWhatsAppUrl, cn } from "@/lib/utils";
+import { buildWhatsAppUrl, cn, normalizeExternalUrl } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Placeholder } from "@/components/ui/Placeholder";
 import { Reveal } from "@/components/ui/Reveal";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { EventRegistrationForm } from "./EventRegistrationForm";
+import { EventTicketLookup } from "./EventTicketLookup";
 
 export const dynamic = "force-dynamic";
 
@@ -73,9 +74,10 @@ export default async function UpcomingEventDetailPage({
 
   const soldByPackage = getSoldCountByPackage(allRegistrations, event.id);
   const occupiedPositions = getOccupiedPositions(allRegistrations, event.id);
+  const normalizedCtaUrl = normalizeExternalUrl(event.ctaUrl);
   const fallbackUrl =
-    event.ctaUrl && event.ctaUrl.trim().length > 0
-      ? event.ctaUrl
+    normalizedCtaUrl.length > 0
+      ? normalizedCtaUrl
       : buildWhatsAppUrl(
           data.site.kontak.whatsappNumber,
           `Halo Tim ${data.site.namaPerusahaan}, saya ingin bertanya mengenai event "${event.judul}".`
@@ -181,6 +183,11 @@ export default async function UpcomingEventDetailPage({
           ) : null}
         </Reveal>
 
+        {/* Panel Cek E-Ticket Khusus Event Ini */}
+        {event.registrasiAktif ? (
+          <EventTicketLookup eventId={event.id} eventJudul={event.judul} />
+        ) : null}
+
         {/* Form Registrasi & Paket Tiket (jika aktif) */}
         <section
           id="registrasi"
@@ -193,13 +200,24 @@ export default async function UpcomingEventDetailPage({
               packages={event.paketTiket}
               soldByPackage={soldByPackage}
               isClosed={event.status === "Ditutup"}
-              seatMapEnabled={Boolean(event.denahAktif)}
+              seatMapMode={
+                event.denahMode ||
+                (event.denahAktif ? "pilih_sendiri" : "tanpa_denah")
+              }
               seatMapFrontLabel={
                 event.denahLabelDepan || "Area Instruktur & Panggung"
               }
               seatMapUnitLabel={event.denahLabelUnit || "Matras"}
               seatMapRows={event.denahBaris || []}
-              initialOccupiedPositions={occupiedPositions}
+              initialOccupiedPositions={Array.from(
+                new Set([
+                  ...occupiedPositions,
+                  ...(event.denahTerkunci || []).map((c) => c.toUpperCase()),
+                ])
+              )}
+              hasPromoCodes={Boolean(
+                event.promoCodes?.some((p) => p.aktif && p.kode.trim())
+              )}
             />
           ) : (
             <div className="rounded-2xl border border-ink/10 bg-white p-8 sm:p-10">

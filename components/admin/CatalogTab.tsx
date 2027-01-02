@@ -1,16 +1,10 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, Tag, Trash2, X } from "lucide-react";
 import type { PlaceholderTone } from "@/components/ui/Placeholder";
-import type { CatalogCategory, CmsCatalogItem } from "@/lib/cms-types";
+import type { CmsCatalogItem } from "@/lib/cms-types";
 import { ImageUploadField } from "./ImageUploadField";
-
-const catalogCategoryOptions: CatalogCategory[] = [
-  "Corporate",
-  "Seminar & Workshop",
-  "Festival & Bazar",
-  "Produksi & Stage",
-];
 
 const toneOptions: { value: PlaceholderTone; label: string }[] = [
   { value: "accent", label: "Hijau Emerald Lembut" },
@@ -25,19 +19,95 @@ const labelClass =
 
 interface CatalogTabProps {
   catalog: CmsCatalogItem[];
+  categories: string[];
   onChange: (nextCatalog: CmsCatalogItem[]) => void;
+  onCategoriesChange: (nextCategories: string[]) => void;
 }
 
 /**
- * Tab pengelolaan Katalog Paket di halaman /admin.
+ * Tab pengelolaan Katalog Paket & Kategori Katalog di halaman /admin.
  */
-export function CatalogTab({ catalog, onChange }: CatalogTabProps) {
+export function CatalogTab({
+  catalog,
+  categories,
+  onChange,
+  onCategoriesChange,
+}: CatalogTabProps) {
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  const mergedCategories = useMemo(() => {
+    const result: string[] = [];
+    const seen = new Set<string>();
+    const add = (val: string) => {
+      const clean = val.trim();
+      if (!clean || clean.toLowerCase() === "semua") return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(clean);
+    };
+    for (const c of categories) add(c);
+    for (const item of catalog) add(item.kategori);
+    return result.length > 0 ? result : ["Corporate"];
+  }, [categories, catalog]);
+
+  const handleAddCategory = () => {
+    const clean = newCategoryName.trim();
+    setCategoryError(null);
+    if (!clean) {
+      setCategoryError("Masukkan nama kategori terlebih dahulu.");
+      return;
+    }
+    if (clean.toLowerCase() === "semua") {
+      setCategoryError('Nama "Semua" sudah dipakai otomatis untuk filter.');
+      return;
+    }
+    const exists = mergedCategories.some(
+      (c) => c.toLowerCase() === clean.toLowerCase()
+    );
+    if (exists) {
+      setCategoryError(`Kategori "${clean}" sudah ada.`);
+      return;
+    }
+    onCategoriesChange([...mergedCategories, clean]);
+    setNewCategoryName("");
+  };
+
+  const handleDeleteCategory = (catToDelete: string) => {
+    if (mergedCategories.length <= 1) {
+      setCategoryError("Minimal harus tersisa 1 kategori katalog.");
+      return;
+    }
+    const usedCount = catalog.filter((i) => i.kategori === catToDelete).length;
+    const remaining = mergedCategories.filter((c) => c !== catToDelete);
+    const fallbackCategory = remaining[0];
+
+    if (usedCount > 0) {
+      const ok = window.confirm(
+        `Kategori "${catToDelete}" sedang dipakai oleh ${usedCount} paket katalog.\n\nJika dihapus, paket tersebut akan otomatis dipindahkan ke kategori "${fallbackCategory}". Lanjutkan?`
+      );
+      if (!ok) return;
+      onChange(
+        catalog.map((item) =>
+          item.kategori === catToDelete
+            ? { ...item, kategori: fallbackCategory }
+            : item
+        )
+      );
+    }
+
+    onCategoriesChange(remaining);
+    setCategoryError(null);
+  };
+
   const handleAdd = () => {
     const nextNum = catalog.length + 1;
+    const defaultCat = mergedCategories[0] || "Corporate";
     const newItem: CmsCatalogItem = {
       id: `paket-${Date.now()}`,
       judul: `Paket Event Baru ${nextNum}`,
-      kategori: "Corporate",
+      kategori: defaultCat,
       kapasitas: "50 – 200 Peserta",
       estimasiHarga: "",
       deskripsi: "Tulis ringkasan singkat mengenai paket layanan ini.",
@@ -68,6 +138,7 @@ export function CatalogTab({ catalog, onChange }: CatalogTabProps) {
 
   return (
     <div className="space-y-6">
+      {/* Header Katalog */}
       <section className="rounded-2xl border border-ink/10 bg-white p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -76,9 +147,10 @@ export function CatalogTab({ catalog, onChange }: CatalogTabProps) {
             </h2>
             <p className="mt-1 text-xs text-muted sm:text-sm">
               Kelola paket layanan yang tampil di beranda dan halaman{" "}
-              <code className="font-mono text-ink">/katalog</code>. Kosongkan
-              kolom estimasi harga jika belum dikonfirmasi (otomatis tampil
-              &ldquo;Estimasi RAB Sesuai Kebutuhan&rdquo;).
+              <code className="font-mono text-ink">/katalog</code>. Setelah
+              menambah atau mengubah paket, klik{" "}
+              <strong className="text-ink">Simpan Perubahan</strong> di pojok
+              kanan atas agar langsung tampil di website.
             </p>
           </div>
 
@@ -90,6 +162,87 @@ export function CatalogTab({ catalog, onChange }: CatalogTabProps) {
             <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
             <span>Tambah Paket Katalog</span>
           </button>
+        </div>
+      </section>
+
+      {/* Kelola Kategori Katalog (Tambah / Hapus Kategori) */}
+      <section className="rounded-2xl border border-gold/40 bg-white p-6">
+        <div className="flex items-start gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/50 bg-gold-soft/70 text-accent">
+            <Tag className="h-4 w-4" strokeWidth={2} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-heading text-base font-bold text-ink">
+              Kelola Kategori Katalog ({mergedCategories.length})
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Tambahkan kategori baru (misal: <em>Wellness &amp; Yoga</em>,{" "}
+              <em>Brand Activation</em>, <em>Wedding</em>, <em>Dokumentasi</em>)
+              agar otomatis muncul di pilihan kategori paket dan tab filter
+              pengunjung.
+            </p>
+
+            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => {
+                  setNewCategoryName(e.target.value);
+                  if (categoryError) setCategoryError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddCategory();
+                  }
+                }}
+                placeholder="Ketik nama kategori baru, mis. Wellness & Yoga"
+                className="w-full rounded-xl border border-ink/15 bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-muted/70 focus:border-ink focus:bg-white focus:outline-none focus:ring-2 focus:ring-gold/30 sm:max-w-sm"
+              />
+              <button
+                type="button"
+                onClick={handleAddCategory}
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2 font-heading text-xs font-semibold text-surface transition-colors hover:bg-accent-dark"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={2.2} />
+                <span>Tambah Kategori</span>
+              </button>
+            </div>
+
+            {categoryError ? (
+              <p className="mt-2 text-xs font-medium text-red-600">
+                {categoryError}
+              </p>
+            ) : null}
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {mergedCategories.map((cat) => {
+                const count = catalog.filter((i) => i.kategori === cat).length;
+                return (
+                  <span
+                    key={cat}
+                    className="inline-flex items-center gap-2 rounded-full border border-ink/15 bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                  >
+                    <span>{cat}</span>
+                    <span className="rounded-full bg-white px-1.5 py-0.5 text-[10px] font-bold text-muted">
+                      {count}
+                    </span>
+                    {mergedCategories.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat)}
+                        aria-label={`Hapus kategori ${cat}`}
+                        title={`Hapus kategori ${cat}`}
+                        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-red-100 hover:text-red-700"
+                      >
+                        <X className="h-3 w-3" strokeWidth={2.2} />
+                      </button>
+                    ) : null}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
@@ -217,12 +370,12 @@ export function CatalogTab({ catalog, onChange }: CatalogTabProps) {
                         onChange={(e) =>
                           updateItem(idx, (cur) => ({
                             ...cur,
-                            kategori: e.target.value as CatalogCategory,
+                            kategori: e.target.value,
                           }))
                         }
                         className={inputClass}
                       >
-                        {catalogCategoryOptions.map((cat) => (
+                        {mergedCategories.map((cat) => (
                           <option key={cat} value={cat}>
                             {cat}
                           </option>

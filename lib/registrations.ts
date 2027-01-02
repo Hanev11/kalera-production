@@ -233,6 +233,14 @@ export interface CreateRegistrationInput {
   packageNama: string;
   hargaSatuan: number;
   jumlahTiket: number;
+  /** Opsional: override totalHarga bila ada potongan kode promo */
+  totalHargaOverride?: number;
+  /** Opsional: status pembayaran awal (mis. "lunas" untuk Walk-in / OTS admin) */
+  initialPaymentStatus?: RegistrationPaymentStatus;
+  /** Opsional: langsung tandai hadir untuk Walk-in / OTS admin */
+  initialCheckedIn?: boolean;
+  /** Opsional: catatan pembayaran / info kode promo */
+  paymentNote?: string;
   namaPeserta: string;
   whatsapp: string;
   email: string;
@@ -246,16 +254,39 @@ export async function createRegistration(
   const list = await getAllRegistrations();
   const existingCodes = new Set(list.map((r) => r.ticketCode.toUpperCase()));
   const ticketCode = generateTicketCode(existingCodes);
-  const totalHarga = Math.max(0, input.hargaSatuan * input.jumlahTiket);
+  const rawTotal = Math.max(0, input.hargaSatuan * input.jumlahTiket);
+  const totalHarga =
+    typeof input.totalHargaOverride === "number"
+      ? Math.max(0, Math.round(input.totalHargaOverride))
+      : rawTotal;
+  const nowIso = new Date().toISOString();
 
   const created: EventRegistration = {
     id: `reg-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`,
     ticketCode,
-    ...input,
+    eventId: input.eventId,
+    eventSlug: input.eventSlug,
+    eventJudul: input.eventJudul,
+    eventTanggal: input.eventTanggal,
+    eventWaktu: input.eventWaktu,
+    eventLokasi: input.eventLokasi,
+    packageId: input.packageId,
+    packageNama: input.packageNama,
+    hargaSatuan: input.hargaSatuan,
+    jumlahTiket: input.jumlahTiket,
     totalHarga,
-    paymentStatus: totalHarga === 0 ? "lunas" : "menunggu_bayar",
-    checkedIn: false,
-    createdAt: new Date().toISOString(),
+    namaPeserta: input.namaPeserta,
+    whatsapp: input.whatsapp,
+    email: input.email,
+    catatan: input.catatan,
+    selectedPositions: input.selectedPositions,
+    paymentStatus:
+      input.initialPaymentStatus ??
+      (totalHarga === 0 ? "lunas" : "menunggu_bayar"),
+    paymentNote: input.paymentNote,
+    checkedIn: Boolean(input.initialCheckedIn),
+    checkedInAt: input.initialCheckedIn ? nowIso : undefined,
+    createdAt: nowIso,
   };
 
   if (isSupabaseConfigured()) {
@@ -300,6 +331,7 @@ export async function updateRegistrationByCode(
           payment_note: row.payment_note,
           checked_in: row.checked_in,
           checked_in_at: row.checked_in_at,
+          selected_positions: row.selected_positions,
         }),
       }
     );
@@ -340,6 +372,139 @@ export async function deleteRegistrationByCode(code: string): Promise<boolean> {
   if (filtered.length === list.length) return false;
   await persistLocalRegistrations(filtered);
   return true;
+}
+
+/**
+ * Mengatur ulang (reset) status absensi check-in untuk satu event atau seluruh event.
+ * Data pendaftaran, status bayar, dan posisi matras tetap aman tidak terhapus.
+ */
+export async function resetCheckIns(eventId?: string): Promise<number> {
+  const normalizedEventId =
+    eventId && eventId !== "all" ? eventId.trim() : undefined;
+
+  if (isSupabaseConfigured()) {
+    const all = await getAllRegistrations();
+    const targets = all.filter(
+      (item) =>
+        item.checkedIn &&
+        (!normalizedEventId || item.eventId === normalizedEventId)
+    );
+    if (targets.length === 0) return 0;
+
+    const query = normalizedEventId
+      ? `event_registrations?checked_in=eq.true&event_id=eq.${encodeURIComponent(normalizedEventId)}`
+      : "event_registrations?checked_in=eq.true";
+
+    await supabaseRest(query, {
+      method: "PATCH",
+      prefer: "return=minimal",
+      body: JSON.stringify({
+        checked_in: false,
+        checked_in_at: null,
+      }),
+    });
+    return targets.length;
+  }
+
+  const list = await readLocalRegistrations();
+  let count = 0;
+  const nextList = list.map((item) => {
+    if (
+      item.checkedIn &&
+      (!normalizedEventId || item.eventId === normalizedEventId)
+    ) {
+      count += 1;
+      return { ...item, checkedIn: false, checkedInAt: undefined };
+    }
+    return item;
+  });
+
+  if (count > 0) {
+    await persistLocalRegistrations(nextList);
+  }
+  return count;
+}
+
+/**
+ * Menghapus beberapa data pendaftar sekaligus (berdasarkan daftar kode tiket atau seluruh event).
+ * Berguna untuk membersihkan data uji coba sebelum acara dibuka.
+ */
+export async function bulkDeleteRegistrations(options: {
+  ticketCodes?: string[];
+  eventId?: string;
+}): Promise<{ deletedCount: number; affectedSlugs: string[] }> {
+  const codeSet = Array.isArray(options.ticketCodes)
+    ? new Set(
+        options.ticketCodes
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean)
+      )
+    : null;
+  const normalizedEventId =
+    options.eventId && options.eventId !== "all"
+      ? options.eventId.trim()
+      : undefined;
+
+  if (isSupabaseConfigured()) {
+    const all = await getAllRegistrations();
+    const targets = all.filter((item) => {
+      if (codeSet) return codeSet.has(item.ticketCode.toUpperCase());
+      if (normalizedEventId) return item.eventId === normalizedEventId;
+      return true;
+    });
+
+    if (targets.length === 0) {
+      return { deletedCount: 0, affectedSlugs: [] };
+    }
+
+    const affectedSlugs = Array.from(new Set(targets.map((t) => t.eventSlug)));
+
+    if (codeSet) {
+      const inList = targets
+        .map((t) => encodeURIComponent(t.ticketCode.trim().toUpperCase()))
+        .join(",");
+      await supabaseRest(`event_registrations?ticket_code=in.(${inList})`, {
+        method: "DELETE",
+        prefer: "return=minimal",
+      });
+    } else if (normalizedEventId) {
+      await supabaseRest(
+        `event_registrations?event_id=eq.${encodeURIComponent(normalizedEventId)}`,
+        {
+          method: "DELETE",
+          prefer: "return=minimal",
+        }
+      );
+    } else {
+      // PostgREST membutuhkan minimal 1 filter pada DELETE
+      await supabaseRest("event_registrations?id=not.is.null", {
+        method: "DELETE",
+        prefer: "return=minimal",
+      });
+    }
+
+    return { deletedCount: targets.length, affectedSlugs };
+  }
+
+  const list = await readLocalRegistrations();
+  const toDelete = list.filter((item) => {
+    if (codeSet) return codeSet.has(item.ticketCode.toUpperCase());
+    if (normalizedEventId) return item.eventId === normalizedEventId;
+    return true;
+  });
+
+  if (toDelete.length === 0) {
+    return { deletedCount: 0, affectedSlugs: [] };
+  }
+
+  const deleteIds = new Set(toDelete.map((t) => t.id));
+  const remaining = list.filter((item) => !deleteIds.has(item.id));
+  await persistLocalRegistrations(remaining);
+
+  return {
+    deletedCount: toDelete.length,
+    affectedSlugs: Array.from(new Set(toDelete.map((t) => t.eventSlug))),
+  };
 }
 
 export function isValidPaymentStatus(

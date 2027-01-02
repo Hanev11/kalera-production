@@ -1,45 +1,67 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { ArrowUpRight, Check, Users } from "lucide-react";
-import { catalogCategories } from "@/data/catalog";
-import type {
-  CatalogCategory,
-  CmsCatalogItem,
-  CmsSiteSettings,
-} from "@/lib/cms-types";
+import { defaultCatalogCategories } from "@/data/catalog";
+import type { CmsCatalogItem, CmsSiteSettings } from "@/lib/cms-types";
 import { buildWhatsAppUrl, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Placeholder } from "@/components/ui/Placeholder";
 
 interface CatalogListProps {
   catalog: CmsCatalogItem[];
+  categories?: string[];
   site: CmsSiteSettings;
 }
 
 /**
- * Daftar katalog interaktif dengan filter kategori.
+ * Daftar katalog interaktif dengan filter kategori dinamis (mengikuti pengaturan /admin).
  */
-export function CatalogList({ catalog, site }: CatalogListProps) {
-  const [selectedCategory, setSelectedCategory] = useState<
-    "Semua" | CatalogCategory
-  >("Semua");
+export function CatalogList({ catalog, categories, site }: CatalogListProps) {
+  const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
+
+  const filterCategories = useMemo(() => {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    const add = (val: string) => {
+      const clean = (val || "").trim();
+      if (!clean || clean.toLowerCase() === "semua") return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      unique.push(clean);
+    };
+
+    const base =
+      Array.isArray(categories) && categories.length > 0
+        ? categories
+        : defaultCatalogCategories;
+    for (const c of base) add(c);
+    for (const item of catalog) add(item.kategori);
+
+    return ["Semua", ...unique];
+  }, [catalog, categories]);
+
+  const activeCategory = filterCategories.includes(selectedCategory)
+    ? selectedCategory
+    : "Semua";
 
   const filteredItems = useMemo(() => {
-    if (selectedCategory === "Semua") return catalog;
-    return catalog.filter((item) => item.kategori === selectedCategory);
-  }, [catalog, selectedCategory]);
+    if (activeCategory === "Semua") return catalog;
+    return catalog.filter((item) => item.kategori === activeCategory);
+  }, [catalog, activeCategory]);
 
   return (
     <div>
-      {/* Filter Kategori */}
+      {/* Filter Kategori Dinamis */}
       <div
         role="tablist"
         aria-label="Filter kategori katalog"
         className="flex flex-wrap items-center gap-2.5"
       >
-        {catalogCategories.map((category) => {
-          const isActive = selectedCategory === category;
+        {filterCategories.map((category) => {
+          const isActive = activeCategory === category;
           const count =
             category === "Semua"
               ? catalog.length
@@ -53,16 +75,23 @@ export function CatalogList({ catalog, site }: CatalogListProps) {
               aria-selected={isActive}
               onClick={() => setSelectedCategory(category)}
               className={cn(
-                "inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 font-heading text-xs font-semibold tracking-tight transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-sm",
+                "relative inline-flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 font-heading text-xs font-semibold tracking-tight transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-sm",
                 isActive
-                  ? "border-accent bg-accent text-surface"
+                  ? "border-accent text-surface"
                   : "border-ink/15 bg-white text-ink hover:border-gold"
               )}
             >
-              <span>{category}</span>
+              {isActive ? (
+                <motion.span
+                  layoutId="katalog-page-active-pill"
+                  transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  className="absolute inset-0 rounded-full bg-accent"
+                />
+              ) : null}
+              <span className="relative z-10">{category}</span>
               <span
                 className={cn(
-                  "text-[11px]",
+                  "relative z-10 text-[11px]",
                   isActive ? "text-surface/75" : "text-muted"
                 )}
               >
@@ -85,8 +114,12 @@ export function CatalogList({ catalog, site }: CatalogListProps) {
           );
 
           return (
-            <article
+            <motion.article
               key={item.id}
+              layout
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
               className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-ink/10 bg-white p-6 transition-colors duration-200 hover:border-gold/75 sm:p-7"
             >
               {!hasImage ? (
@@ -174,7 +207,7 @@ export function CatalogList({ catalog, site }: CatalogListProps) {
                   <ArrowUpRight className="h-4 w-4" strokeWidth={2} />
                 </Button>
               </div>
-            </article>
+            </motion.article>
           );
         })}
       </div>

@@ -1,8 +1,9 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isAdminAuthenticated, isAdminOwner } from "@/lib/admin-auth";
 import {
   deleteRegistrationByCode,
+  getAllRegistrations,
   getRegistrationByCode,
   isValidPaymentStatus,
   updateRegistrationByCode,
@@ -51,7 +52,52 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       paymentNote?: string;
       action?: "checkin" | "undo_checkin";
       forceCheckIn?: boolean;
+      selectedPositions?: string[];
     };
+
+    if (Array.isArray(body.selectedPositions)) {
+      const cleaned = Array.from(
+        new Set(
+          body.selectedPositions
+            .map((p) => String(p || "").trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+
+      // Pastikan tidak bentrok dengan tiket aktif peserta lain pada event yang sama
+      const allRegs = await getAllRegistrations();
+      const takenByOthers = new Set<string>();
+      for (const reg of allRegs) {
+        if (
+          reg.eventId !== existing.eventId ||
+          reg.ticketCode.toUpperCase() === existing.ticketCode.toUpperCase() ||
+          reg.paymentStatus === "dibatalkan"
+        ) {
+          continue;
+        }
+        for (const pos of reg.selectedPositions || []) {
+          takenByOthers.add(pos.trim().toUpperCase());
+        }
+      }
+
+      const conflicts = cleaned.filter((p) => takenByOthers.has(p));
+      if (conflicts.length > 0) {
+        return NextResponse.json(
+          {
+            error: `Posisi ${conflicts.join(", ")} sudah dipakai oleh peserta lain.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const updated = await updateRegistrationByCode(code, (current) => ({
+        ...current,
+        selectedPositions: cleaned.length > 0 ? cleaned : undefined,
+      }));
+      revalidatePath(`/tiket/${existing.ticketCode}`);
+      revalidatePath(`/event/${existing.eventSlug}`);
+      return NextResponse.json({ registration: updated });
+    }
 
     if (body.action === "checkin") {
       if (existing.paymentStatus === "dibatalkan") {
@@ -149,7 +195,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 }
 
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const authenticated = await isAdminAuthenticated();
+  const authenticated = await isAdminOwner();
   if (!authenticated) {
     return NextResponse.json(
       { error: "Akses ditolak. Silakan login sebagai admin." },

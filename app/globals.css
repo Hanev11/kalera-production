@@ -64,8 +64,101 @@
   );
 }
 
+/* Animasi 3 gumpalan cahaya besar (transform-only, 12-20s ease-in-out bolak-balik mulus) & partikel bokeh Hero */
+@keyframes heroBlobFloatEmerald {
+  0% {
+    transform: translate3d(-4%, 2%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, -5%, 0) scale(1.09);
+  }
+  100% {
+    transform: translate3d(-4%, 2%, 0) scale(1);
+  }
+}
+
+@keyframes heroBlobFloatGold {
+  0% {
+    transform: translate3d(4%, -3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-6%, 4%, 0) scale(1.11);
+  }
+  100% {
+    transform: translate3d(4%, -3%, 0) scale(1);
+  }
+}
+
+@keyframes heroBlobFloatTeal {
+  0% {
+    transform: translate3d(0%, 4%, 0) scale(1.02);
+  }
+  50% {
+    transform: translate3d(-5%, -4%, 0) scale(0.94);
+  }
+  100% {
+    transform: translate3d(0%, 4%, 0) scale(1.02);
+  }
+}
+
+@keyframes heroBokehRise {
+  0% {
+    transform: translate3d(0, 14vh, 0) scale(0.85);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  78% {
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate3d(14px, -92vh, 0) scale(1.06);
+    opacity: 0;
+  }
+}
+
+.hero-blob-emerald {
+  animation: heroBlobFloatEmerald 15s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-blob-gold {
+  animation: heroBlobFloatGold 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-blob-teal {
+  animation: heroBlobFloatTeal 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-bokeh {
+  animation-name: heroBokehRise;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+
+.hero-grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .hero-blob-emerald,
+  .hero-blob-gold,
+  .hero-blob-teal,
+  .hero-bokeh {
+    animation: none !important;
+  }
+
+  .hero-bokeh {
+    opacity: 0 !important;
   }
 }

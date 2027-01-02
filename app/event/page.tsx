@@ -42,17 +42,28 @@ export default async function EventPage() {
     <>
       <section className="bg-surface pt-16 pb-24 lg:pt-24 lg:pb-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <Reveal className="max-w-3xl">
-            <SectionLabel>Event Mendatang</SectionLabel>
-            <h1 className="mt-5 font-heading text-4xl font-extrabold leading-[1.05] tracking-[-0.035em] text-ink sm:text-5xl lg:text-6xl">
-              Event yang akan segera diselenggarakan.
-            </h1>
-            <p className="mt-5 text-base leading-relaxed text-muted sm:text-lg">
-              Ikuti pembaruan agenda acara, peluang pendaftaran tenant, sponsor,
-              maupun peserta untuk program-program yang sedang disiapkan oleh{" "}
-              {data.site.namaPerusahaan}.
-            </p>
-          </Reveal>
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+            <Reveal className="max-w-3xl">
+              <SectionLabel>Event Mendatang</SectionLabel>
+              <h1 className="mt-5 font-heading text-4xl font-extrabold leading-[1.05] tracking-[-0.035em] text-ink sm:text-5xl lg:text-6xl">
+                Event yang akan segera diselenggarakan.
+              </h1>
+              <p className="mt-5 text-base leading-relaxed text-muted sm:text-lg">
+                Ikuti pembaruan agenda acara, peluang pendaftaran tenant,
+                sponsor, maupun peserta untuk program-program yang sedang
+                disiapkan oleh {data.site.namaPerusahaan}.
+              </p>
+            </Reveal>
+
+            {data.upcomingEvents.some((ev) => ev.registrasiAktif) ? (
+              <Reveal delay={0.1}>
+                <Button href="/cek-tiket" variant="outline" size="md">
+                  <QrCode className="h-4 w-4 text-accent" strokeWidth={2} />
+                  <span>Cek E-Ticket Saya</span>
+                </Button>
+              </Reveal>
+            ) : null}
+          </div>
 
           {data.upcomingEvents.length > 0 ? (
             <StaggerGrid className="mt-14 space-y-7">

@@ -41,7 +41,11 @@ export default async function KatalogPage() {
           </Reveal>
 
           <div className="mt-12">
-            <CatalogList catalog={data.catalog} site={data.site} />
+            <CatalogList
+              catalog={data.catalog}
+              categories={data.catalogCategories}
+              site={data.site}
+            />
           </div>
         </div>
       </section>

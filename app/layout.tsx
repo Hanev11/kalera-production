@@ -54,7 +54,8 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { site } = await getCmsData();
+  const cms = await getCmsData();
+  const { site } = cms;
 
   return (
     <html
@@ -63,7 +64,9 @@ export default async function RootLayout({
     >
       <body className="flex min-h-screen flex-col bg-surface font-sans text-ink antialiased selection:bg-accent/15 selection:text-ink">
         <MotionProvider>
-          <SiteShell site={site}>{children}</SiteShell>
+          <SiteShell site={site} homeMode={cms.homeMode ?? "fullpage"}>
+            {children}
+          </SiteShell>
         </MotionProvider>
       </body>
     </html>

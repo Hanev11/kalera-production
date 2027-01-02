@@ -1,16 +1,20 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isAdminOwner } from "@/lib/admin-auth";
 import { getCmsData, saveCmsData } from "@/lib/cms";
 import type { CmsData } from "@/lib/cms-types";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const data = await getCmsData();
-  return NextResponse.json(data);
+  return NextResponse.json(data, {
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
 }
 
 export async function PUT(request: Request) {
-  const authenticated = await isAdminAuthenticated();
+  const authenticated = await isAdminOwner();
   if (!authenticated) {
     return NextResponse.json(
       { error: "Akses ditolak. Silakan login sebagai admin." },
@@ -70,10 +74,15 @@ export async function PUT(request: Request) {
       revalidatePath(`/event/${upcoming.slug}`);
     }
 
-    return NextResponse.json({
-      success: true,
-      data: saved,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        data: saved,
+      },
+      {
+        headers: { "Cache-Control": "no-store, max-age=0" },
+      }
+    );
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Gagal menyimpan data.";

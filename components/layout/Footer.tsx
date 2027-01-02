@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight, Settings } from "lucide-react";
 import { siteConfig } from "@/data/site";
 import type { CmsSiteSettings } from "@/lib/cms-types";
+import { normalizeExternalUrl } from "@/lib/utils";
 
 function getBrandInitials(name: string): string {
   const clean = name.replace(/^pt\.?\s*/i, "").trim();
@@ -105,18 +106,24 @@ export function Footer({ site }: FooterProps) {
             </div>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
-              {site.sosialMedia.map((sosmed) => (
-                <a
-                  key={sosmed.label}
-                  href={sosmed.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-sand"
-                >
-                  <span>{sosmed.label}</span>
-                  <ArrowUpRight className="h-3 w-3" strokeWidth={1.8} />
-                </a>
-              ))}
+              {site.sosialMedia
+                .map((sosmed) => ({
+                  label: sosmed.label.trim(),
+                  href: normalizeExternalUrl(sosmed.href),
+                }))
+                .filter((item) => item.label && item.href)
+                .map((sosmed, idx) => (
+                  <a
+                    key={`${sosmed.label}-${idx}`}
+                    href={sosmed.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-full border border-ink/15 px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-sand"
+                  >
+                    <span>{sosmed.label}</span>
+                    <ArrowUpRight className="h-3 w-3" strokeWidth={1.8} />
+                  </a>
+                ))}
             </div>
           </div>
         </div>

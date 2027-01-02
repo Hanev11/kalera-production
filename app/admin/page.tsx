@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import {
-  isAdminAuthenticated,
+  getAdminSessionRole,
   isUsingDefaultPassword,
 } from "@/lib/admin-auth";
 import { defaultHomeLayout, getCmsData } from "@/lib/cms";
@@ -18,14 +18,15 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  const [authenticated, data] = await Promise.all([
-    isAdminAuthenticated(),
+  const [role, data] = await Promise.all([
+    getAdminSessionRole(),
     getCmsData(),
   ]);
 
   return (
     <AdminPortal
-      initialAuthenticated={authenticated}
+      initialAuthenticated={role !== null}
+      initialRole={role ?? "owner"}
       usingDefaultPassword={isUsingDefaultPassword()}
       supabaseEnabled={isSupabaseConfigured()}
       initialData={data}

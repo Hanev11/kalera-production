@@ -120,7 +120,7 @@ export function SeatMapPicker({
               : packageNameMap.get(row.packageId) || "Paket Lain";
 
           const cols = Array.from(
-            { length: Math.max(1, Math.min(24, row.jumlahKursi)) },
+            { length: Math.max(1, Math.min(30, row.jumlahKursi)) },
             (_, idx) => idx + 1
           );
 
